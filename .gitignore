@@ -36,6 +36,11 @@ Desktop.ini
 # Empaquetado e instaladores
 build/
 dist/
-packaging/bin/
-packaging/fonts/
+node_modules/
+src-tauri/target/
+src-tauri/resources/bin/*
+!src-tauri/resources/bin/.gitkeep
+src-tauri/resources/fonts/*
+!src-tauri/resources/fonts/.gitkeep
+ejemplos_prueba/
 

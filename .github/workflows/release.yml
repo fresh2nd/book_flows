@@ -1,4 +1,4 @@
-name: Build & Release Installers (Windows + Ubuntu)
+name: Build & Release Maquetia (Tauri v2)
 
 on:
   push:
@@ -14,22 +14,44 @@ env:
   PANDOC_VERSION: "3.6.4"
 
 jobs:
-  build-windows:
-    runs-on: windows-latest
+  publish-tauri:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: "--bundles nsis"
+          - platform: ubuntu-22.04
+            args: "--bundles deb,appimage"
+
+    runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: "3.12"
+          node-version: "20"
 
-      - name: Instalar PyInstaller
-        run: pip install pyinstaller
+      - uses: dtolnay/rust-toolchain@stable
 
-      - name: Descargar Typst, Pandoc y fuentes EB Garamond
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Instalar dependencias de sistema (Ubuntu)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Instalar CLI de Tauri
+        run: npm install
+
+      - name: Descargar Typst, Pandoc y fuentes EB Garamond (Windows)
+        if: matrix.platform == 'windows-latest'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path packaging/bin, packaging/fonts | Out-Null
+          New-Item -ItemType Directory -Force -Path src-tauri/resources/bin, src-tauri/resources/fonts | Out-Null
 
           function Download-WithRetry($Uri, $OutFile) {
             for ($i = 1; $i -le 5; $i++) {
@@ -43,95 +65,45 @@ jobs:
             }
           }
 
-          # Typst Windows
           Download-WithRetry "https://github.com/typst/typst/releases/download/v$env:TYPST_VERSION/typst-x86_64-pc-windows-msvc.zip" "typst.zip"
           Expand-Archive typst.zip -DestinationPath typst_tmp -Force
-          Copy-Item (Get-ChildItem -Path typst_tmp -Recurse -Filter typst.exe | Select-Object -First 1).FullName packaging/bin/typst.exe
+          Copy-Item (Get-ChildItem -Path typst_tmp -Recurse -Filter typst.exe | Select-Object -First 1).FullName src-tauri/resources/bin/typst.exe
 
-          # Pandoc Windows
           Download-WithRetry "https://github.com/jgm/pandoc/releases/download/$env:PANDOC_VERSION/pandoc-$env:PANDOC_VERSION-windows-x86_64.zip" "pandoc.zip"
           Expand-Archive pandoc.zip -DestinationPath pandoc_tmp -Force
-          Copy-Item (Get-ChildItem -Path pandoc_tmp -Recurse -Filter pandoc.exe | Select-Object -First 1).FullName packaging/bin/pandoc.exe
+          Copy-Item (Get-ChildItem -Path pandoc_tmp -Recurse -Filter pandoc.exe | Select-Object -First 1).FullName src-tauri/resources/bin/pandoc.exe
 
-          # Fuentes EB Garamond (OFL - variable fonts)
-          Download-WithRetry "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond%5Bwght%5D.ttf" "packaging/fonts/EBGaramond-Variable.ttf"
-          Download-WithRetry "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond-Italic%5Bwght%5D.ttf" "packaging/fonts/EBGaramond-Italic-Variable.ttf"
+          Download-WithRetry "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond%5Bwght%5D.ttf" "src-tauri/resources/fonts/EBGaramond-Variable.ttf"
+          Download-WithRetry "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond-Italic%5Bwght%5D.ttf" "src-tauri/resources/fonts/EBGaramond-Italic-Variable.ttf"
 
-      - name: Compilar ejecutable con PyInstaller
-        run: pyinstaller --noconfirm packaging/maquetador.spec
-
-      - name: Generar instalador Windows (Inno Setup)
-        shell: pwsh
+      - name: Descargar Typst, Pandoc y fuentes EB Garamond (Ubuntu)
+        if: matrix.platform == 'ubuntu-22.04'
         run: |
-          $ver = (Get-Content VERSION -Raw).Trim()
-          iscc "/DAppVersion=$ver" packaging/windows/installer.iss
+          mkdir -p src-tauri/resources/bin src-tauri/resources/fonts
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: installer-windows
-          path: dist/MaquetadorEditorial-Setup-v*.exe
-
-  build-ubuntu:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Instalar PyInstaller
-        run: pip install pyinstaller
-
-      - name: Descargar Typst, Pandoc y fuentes EB Garamond
-        run: |
-          mkdir -p packaging/bin packaging/fonts
-
-          # Typst Linux
           curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "https://github.com/typst/typst/releases/download/v${TYPST_VERSION}/typst-x86_64-unknown-linux-musl.tar.xz" -o typst.tar.xz
           tar -xf typst.tar.xz
-          cp typst-*/typst packaging/bin/typst
-          chmod +x packaging/bin/typst
+          cp typst-*/typst src-tauri/resources/bin/typst
+          chmod +x src-tauri/resources/bin/typst
 
-          # Pandoc Linux
           curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "https://github.com/jgm/pandoc/releases/download/${PANDOC_VERSION}/pandoc-${PANDOC_VERSION}-linux-amd64.tar.gz" -o pandoc.tar.gz
           tar -xzf pandoc.tar.gz
-          cp pandoc-*/bin/pandoc packaging/bin/pandoc
-          chmod +x packaging/bin/pandoc
+          cp pandoc-*/bin/pandoc src-tauri/resources/bin/pandoc
+          chmod +x src-tauri/resources/bin/pandoc
 
-          # Fuentes EB Garamond (OFL - variable fonts)
-          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond%5Bwght%5D.ttf" -o "packaging/fonts/EBGaramond-Variable.ttf"
-          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond-Italic%5Bwght%5D.ttf" -o "packaging/fonts/EBGaramond-Italic-Variable.ttf"
+          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond%5Bwght%5D.ttf" -o "src-tauri/resources/fonts/EBGaramond-Variable.ttf"
+          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond-Italic%5Bwght%5D.ttf" -o "src-tauri/resources/fonts/EBGaramond-Italic-Variable.ttf"
 
-      - name: Compilar ejecutable y paquete .deb
-        run: |
-          pyinstaller --noconfirm packaging/maquetador.spec
-          chmod +x packaging/linux/build_deb.sh
-          ./packaging/linux/build_deb.sh
-
-      - uses: actions/upload-artifact@v4
+      - name: Compilar y publicar instaladores firmados con Tauri
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         with:
-          name: installer-ubuntu
-          path: dist/maquetador-editorial_*_amd64.deb
-
-  publish-release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build-windows, build-ubuntu]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: release-assets
-          merge-multiple: true
-
-      - name: Generar SHA256SUMS.txt
-        run: |
-          cd release-assets
-          sha256sum * > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-
-      - name: Publicar GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: release-assets/*
-          generate_release_notes: true
+          tagName: v__VERSION__
+          releaseName: "Maquetia v__VERSION__"
+          releaseBody: "Instaladores nativos firmados de Maquetia para Windows (.exe) y Ubuntu (.deb / .AppImage) con actualización automática."
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}
