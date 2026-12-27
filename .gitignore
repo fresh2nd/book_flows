@@ -3,6 +3,11 @@
 .env.local
 *.env
 !.env.example
+config.local.json
+
+# Python cache
+__pycache__/
+*.py[cod]
 
 # Operating System & IDE files
 .DS_Store
@@ -11,3 +16,20 @@ Thumbs.db
 .vscode/
 *.swp
 *.swo
+
+# Salidas compiladas (se regeneran con scripts/compilar.sh)
+libros/*/05_salida/*
+!libros/*/05_salida/.gitkeep
+
+# Temporales de Word / Google Docs / editores
+~$*.docx
+~$*.doc
+*.tmp
+*.bak
+*.orig
+*.log
+
+# Windows / macOS extra
+Desktop.ini
+._*
+

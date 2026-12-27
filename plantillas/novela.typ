@@ -99,4 +99,4 @@
 }
 
 // Helper para separador de escenas
-#let escena = align(center)[#v(0.8em)#text(size: 11pt)[* * *]#v(0.8em)]
+#let escena = align(center)[#v(0.8em)#text(size: 11pt)[\* \* \*]#v(0.8em)]

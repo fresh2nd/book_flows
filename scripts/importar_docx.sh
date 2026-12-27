@@ -27,4 +27,11 @@ pandoc "$DOCX" \
   --extract-media="$BASE/02_manuscrito" \
   -o "$BASE/02_manuscrito/manuscrito.md"
 
+if [ -d "$BASE/02_manuscrito/media" ]; then
+  mkdir -p "$BASE/02_manuscrito/imagenes"
+  mv "$BASE/02_manuscrito/media/"* "$BASE/02_manuscrito/imagenes/" 2>/dev/null || true
+  rmdir "$BASE/02_manuscrito/media" 2>/dev/null || true
+  sed -i "s|$BASE/02_manuscrito/media/|imagenes/|g" "$BASE/02_manuscrito/manuscrito.md"
+fi
+
 echo "Convertido: $DOCX -> $BASE/02_manuscrito/manuscrito.md"

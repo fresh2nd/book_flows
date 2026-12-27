@@ -34,16 +34,24 @@ maquetador/
 
 ## 2. El flujo de trabajo
 
-1. **Fase 0 — Alta y ficha técnica**: se crea la carpeta del libro y se rellena `libro.yaml` (título, autor, tamaño de corte, sangrado, plataforma).
-2. **Fase 1 — Ingesta desde Google Docs**: descargas el documento como `.docx`, lo guardas en `01_original/` y lo conviertes a Markdown limpio extrayendo las imágenes.
-3. **Fase 2 — Control editorial *(opcional/extensible)***: revisiones de ortografía, ortotipografía (`—`, `«»`) o estilo guardadas en `03_revisiones/` sin tocar el manuscrito hasta aprobar los cambios.
+1. **Fase 0 — Alta y ficha técnica**: se crea la carpeta del libro y se rellena `libro.yaml` con **opciones habituales + entrada manual** (plataforma/tamaño de corte, sangrado, márgenes espejo y tipografía).
+2. **Fase 1 — Ingesta desde Google Docs**: descargas el documento como `.docx` en `01_original/` (o indicas el enlace/ID de la carpeta de **Google Drive** si la integración está conectada) y lo conviertes a Markdown limpio extrayendo las imágenes a `02_manuscrito/imagenes/`.
+3. **Fase 2 — Control editorial *(opcional/extensible)***: revisiones de ortografía (`ortografia.md`), ortotipografía (`ortotipografia.md` — `—`, `«»`), **referencias y nombres** (`referencias.md` — personajes reales/famosos, lugares, fechas) o estilo (`estilo.md`) guardadas en `03_revisiones/`. Tras aprobar qué cambios aplicar, se edita `02_manuscrito/` de forma quirúrgica y se registra en `CHANGELOG.md`.
 4. **Fase 3 — Maquetación y arte**: verificación de mapas/ilustraciones (≥ 300 dpi), márgenes espejo, medianil (lomo) y sangrado (bleed).
-5. **Fase 4 — Exportación y QA**: compilación a **PDF** y **EPUB** en `05_salida/` y revisión visual (capítulos en página impar, numeración, TOC e imágenes).
+5. **Fase 4 — Exportación y QA (galeradas)**: compilación a **PDF** y **EPUB** en `05_salida/`. El PDF se revisa en **vista de doble página** (anotando ajustes por página para aplicarlos juntos al confirmar) y el EPUB en **Calibre** (o Kindle/Kobo) para validar índice, saltos de capítulo, formato e imágenes.
 6. **Rondas de corrección**: cada cambio posterior se aplica de forma controlada en `02_manuscrito/`, `04_maquetacion/` o `libro.yaml` (nunca en `01_original/`), se anota en `CHANGELOG.md` y se recompila.
+7. **Automejora continua**: al finalizar una fase o ronda de correcciones, la gema te preguntará si quieres incorporar mejoras aprendidas en la sesión a las plantillas (`plantillas/`), scripts (`scripts/`) o reglas (`AGENTS.md`). Solo aplica cambios con tu confirmación.
 
 ---
 
 ## 3. Cómo usarlo
+
+### Interfaz visual local *(recomendada, Windows / Linux / macOS)*
+Abre el asistente visual en tu navegador (`http://127.0.0.1:8765`) sin instalar librerías extra de Python:
+- **Windows**: haz doble clic en **`abrir_maquetador.bat`**.
+- **Linux / macOS**: ejecuta **`./abrir_maquetador.sh`** (o `python3 app.py`).
+
+Desde la interfaz puedes crear libros (con autor **Sandra Rein** e idioma **Español (ES)** por defecto), configurar `libro.yaml` con presets visuales en **cm e in**, subir/importar `.docx` (o guardar enlace de **Google Drive**), gestionar **Ajustes IA** (**Copiar prompt** para tu suscripción, **Gemini API** con detección de modelos o **Claude API**), aprobar revisiones con auto-guardado y **Aplicar aprobadas** (en lotes de hasta 5), consultar el **Historial de revisiones** (`CHANGELOG.md`), compilar PDF/EPUB y revisar **galeradas a doble página** guardando `03_revisiones/galeradas.md`.
 
 ### Con asistente IA (flujo guiado)
 Abre esta carpeta en tu editor/asistente y escribe:

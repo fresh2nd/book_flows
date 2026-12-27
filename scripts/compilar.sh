@@ -19,6 +19,14 @@ mkdir -p "$BASE/05_salida"
 
 # 1. Compilar EPUB con Pandoc
 if command -v pandoc >/dev/null 2>&1; then
+  TITULO=$(grep -E '^titulo:' "$BASE/libro.yaml" | sed -E 's/^titulo:[[:space:]]*"?([^"]*)"?[[:space:]]*$/\1/' || true)
+  AUTOR=$(grep -E '^autor:' "$BASE/libro.yaml" | sed -E 's/^autor:[[:space:]]*"?([^"]*)"?[[:space:]]*$/\1/' || true)
+  IDIOMA=$(grep -E '^idioma:' "$BASE/libro.yaml" | sed -E 's/^idioma:[[:space:]]*"?([^"]*)"?[[:space:]]*$/\1/' || true)
+  META_ARGS=()
+  [ -n "$TITULO" ] && META_ARGS+=(--metadata "title=$TITULO")
+  [ -n "$AUTOR" ] && META_ARGS+=(--metadata "author=$AUTOR")
+  [ -n "$IDIOMA" ] && META_ARGS+=(--metadata "lang=$IDIOMA")
+
   pandoc "$MANUSCRITO" \
     --from=gfm \
     --to=epub3 \
@@ -26,7 +34,7 @@ if command -v pandoc >/dev/null 2>&1; then
     --toc \
     --toc-depth=1 \
     --resource-path="$BASE/02_manuscrito" \
-    --metadata-file="$BASE/libro.yaml" \
+    "${META_ARGS[@]}" \
     -o "$BASE/05_salida/${SLUG}.epub"
   echo "EPUB generado: $BASE/05_salida/${SLUG}.epub"
 else
