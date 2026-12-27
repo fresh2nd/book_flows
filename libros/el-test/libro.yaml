@@ -1,0 +1,24 @@
+# Ficha técnica y configuración de maquetación
+titulo: "El test"
+subtitulo: ""
+autor: "Sandra Rein"
+idioma: "es"
+editorial: ""
+isbn_papel: ""
+isbn_ebook: ""
+fecha_publicacion: 2026
+formato: "15x23cm"
+ancho: "15cm"
+alto: "23cm"
+sangrado: "3mm"
+paginas_estimadas: 280
+margen_interior: "2.2cm"
+margen_exterior: "1.8cm"
+margen_superior: "2.0cm"
+margen_inferior: "2.2cm"
+fuente_cuerpo: "Libertinus Serif"
+tamano_cuerpo: "10.5pt"
+interlineado: "1.35em"
+fuente_titulos: "Libertinus Serif"
+salida_pdf: true
+salida_epub: true
