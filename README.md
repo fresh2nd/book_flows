@@ -85,24 +85,16 @@ Los archivos finales aparecerán en `libros/mi-novela/05_salida/`.
 Solo necesitas dos herramientas gratuitas: **Pandoc** y **Typst**.
 
 ### Windows (recomendado: `winget` en PowerShell)
+Para abrir **PowerShell**: pulsa la tecla **Windows** (o haz clic en el botón de Inicio), escribe **`PowerShell`** y pulsa **Enter**. Luego pega estos comandos:
+
 ```powershell
+winget install --id Python.Python.3.12 -e
 winget install --id JohnMacFarlane.Pandoc -e
 winget install --id Typst.Typst -e
 ```
 *(Cierra y vuelve a abrir la terminal tras instalar.)*
 
-Para ejecutar los scripts `.sh` en Windows puedes usar **Git Bash** (incluido al instalar [Git for Windows](https://git-scm.com/download/win)) o **WSL**. Si prefieres no usar scripts, también puedes ejecutar `pandoc` y `typst` directamente en PowerShell:
-
-```powershell
-# Convertir .docx a Markdown
-pandoc libros\mi-novela\01_original\libro.docx --from=docx --to=gfm --wrap=none --extract-media=libros\mi-novela\02_manuscrito -o libros\mi-novela\02_manuscrito\manuscrito.md
-
-# Generar EPUB
-pandoc libros\mi-novela\02_manuscrito\manuscrito.md --from=gfm --to=epub3 --css=plantillas\epub.css --toc --toc-depth=1 --resource-path=libros\mi-novela\02_manuscrito --metadata-file=libros\mi-novela\libro.yaml -o libros\mi-novela\05_salida\mi-novela.epub
-
-# Generar PDF
-typst compile --root . libros\mi-novela\04_maquetacion\main.typ libros\mi-novela\05_salida\mi-novela.pdf
-```
+Una vez instalados, haz doble clic en **`abrir_maquetador.bat`** y podrás hacer todo el proceso desde la interfaz web en el navegador (crear libros, importar `.docx`, revisar, compilar PDF/EPUB y ver galeradas), sin usar más comandos.
 
 ### Linux (Ubuntu / Debian)
 ```bash

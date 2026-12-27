@@ -403,7 +403,12 @@ def import_docx(book_dir: Path) -> dict:
 
     text = md_out.read_text(encoding="utf-8")
     rel_media = f"libros/{book_dir.name}/02_manuscrito/media/"
-    text = text.replace(rel_media, "imagenes/").replace(str(media_dir) + "/", "imagenes/")
+    text = (
+        text.replace(rel_media, "imagenes/")
+        .replace(media_dir.as_posix() + "/", "imagenes/")
+        .replace(str(media_dir) + os.sep, "imagenes/")
+        .replace(str(media_dir) + "/", "imagenes/")
+    )
     md_out.write_text(text, encoding="utf-8")
 
     chapters = len(re.findall(r"^#\s+", text, flags=re.MULTILINE))
@@ -623,7 +628,10 @@ class MaquetadorHandler(BaseHTTPRequestHandler):
             self.send_json({"error": "Archivo no encontrado"}, 404)
             return
         data = path.read_bytes()
-        ctype = content_type or mimetypes.guess_type(str(path))[0] or "application/octet-stream"
+        if path.suffix.lower() == ".svg":
+            ctype = "image/svg+xml"
+        else:
+            ctype = content_type or mimetypes.guess_type(str(path))[0] or "application/octet-stream"
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", "no-store")
