@@ -31,19 +31,31 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path packaging/bin, packaging/fonts | Out-Null
 
+          function Download-WithRetry($Uri, $OutFile) {
+            for ($i = 1; $i -le 5; $i++) {
+              try {
+                Invoke-WebRequest -Uri $Uri -OutFile $OutFile -MaximumRetryCount 3 -RetryIntervalSec 3
+                return
+              } catch {
+                if ($i -eq 5) { throw }
+                Start-Sleep -Seconds (3 * $i)
+              }
+            }
+          }
+
           # Typst Windows
-          Invoke-WebRequest -Uri "https://github.com/typst/typst/releases/download/v$env:TYPST_VERSION/typst-x86_64-pc-windows-msvc.zip" -OutFile typst.zip
+          Download-WithRetry "https://github.com/typst/typst/releases/download/v$env:TYPST_VERSION/typst-x86_64-pc-windows-msvc.zip" "typst.zip"
           Expand-Archive typst.zip -DestinationPath typst_tmp -Force
           Copy-Item (Get-ChildItem -Path typst_tmp -Recurse -Filter typst.exe | Select-Object -First 1).FullName packaging/bin/typst.exe
 
           # Pandoc Windows
-          Invoke-WebRequest -Uri "https://github.com/jgm/pandoc/releases/download/$env:PANDOC_VERSION/pandoc-$env:PANDOC_VERSION-windows-x86_64.zip" -OutFile pandoc.zip
+          Download-WithRetry "https://github.com/jgm/pandoc/releases/download/$env:PANDOC_VERSION/pandoc-$env:PANDOC_VERSION-windows-x86_64.zip" "pandoc.zip"
           Expand-Archive pandoc.zip -DestinationPath pandoc_tmp -Force
           Copy-Item (Get-ChildItem -Path pandoc_tmp -Recurse -Filter pandoc.exe | Select-Object -First 1).FullName packaging/bin/pandoc.exe
 
           # Fuentes EB Garamond (OFL - variable fonts)
-          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond%5Bwght%5D.ttf" -OutFile "packaging/fonts/EBGaramond-Variable.ttf"
-          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond-Italic%5Bwght%5D.ttf" -OutFile "packaging/fonts/EBGaramond-Italic-Variable.ttf"
+          Download-WithRetry "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond%5Bwght%5D.ttf" "packaging/fonts/EBGaramond-Variable.ttf"
+          Download-WithRetry "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond-Italic%5Bwght%5D.ttf" "packaging/fonts/EBGaramond-Italic-Variable.ttf"
 
       - name: Compilar ejecutable con PyInstaller
         run: pyinstaller --noconfirm packaging/maquetador.spec
