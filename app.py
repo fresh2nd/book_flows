@@ -153,7 +153,7 @@ REV_INSTRUCTIONS = {
 
 def load_ai_config() -> dict:
     defaults = {
-        "provider": "prompt",
+        "provider": "gemini",
         "gemini_api_key": "",
         "gemini_model": "gemini-3.5-flash-lite",
         "claude_api_key": "",
@@ -166,9 +166,10 @@ def load_ai_config() -> dict:
     try:
         saved = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
         if isinstance(saved, dict):
-            # Preservar también claves futuras o personalizadas para no perder ajustes al actualizar
             merged = dict(defaults)
             merged.update(saved)
+            if merged.get("provider") not in ("gemini", "claude"):
+                merged["provider"] = "gemini"
             return merged
     except Exception:
         pass
@@ -218,7 +219,7 @@ def run_startup_migration_guard() -> None:
 
 def save_ai_config(payload: dict) -> dict:
     cfg = load_ai_config()
-    if payload.get("provider") in ("prompt", "gemini", "claude"):
+    if payload.get("provider") in ("gemini", "claude"):
         cfg["provider"] = payload["provider"]
     for key in ("gemini_model", "claude_model", "releases_repo"):
         if payload.get(key):
@@ -1623,8 +1624,7 @@ class MaquetadorHandler(BaseHTTPRequestHandler):
                     out = call_claude(cfg["claude_api_key"], cfg["claude_model"], "Responde únicamente con: OK")
                     self.send_json({"ok": True, "provider": "claude", "respuesta": out.strip()[:80]})
                     return
-                self.send_json({"ok": True, "provider": "prompt", "respuesta": "Modo «Copiar prompt» activo (no requiere API key)."})
-                return
+                raise RuntimeError("No hay ninguna API de IA configurada. Añade tu clave de Gemini o Claude en Ajustes IA.")
 
             if path == "/api/libros":
                 body = self.read_json_body()
@@ -1825,8 +1825,8 @@ class MaquetadorHandler(BaseHTTPRequestHandler):
                         self.send_json({"error": "Tipo de revisión no válido"}, 400)
                         return
                     cfg = load_ai_config()
-                    if cfg["provider"] == "prompt":
-                        raise RuntimeError("El modo actual es «Copiar prompt». Configura Gemini o Claude en Ajustes IA.")
+                    if cfg["provider"] not in ("gemini", "claude"):
+                        raise RuntimeError("No hay ninguna API de IA configurada. Configura Gemini o Claude en Ajustes IA.")
                     md_path = book_dir / "02_manuscrito" / "manuscrito.md"
                     if not md_path.exists():
                         raise FileNotFoundError("No existe 02_manuscrito/manuscrito.md. Importa primero el .docx.")
@@ -2039,6 +2039,30 @@ def download_and_launch_update(asset_url: str, asset_name: str, server: Threadin
         subprocess.Popen([str(dest), "/SILENT", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"], close_fds=True)
         threading.Timer(1.2, server.shutdown).start()
         return {"ok": True, "mensaje": f"Instalador verificado e iniciado{bkp_note}. La app se reiniciará actualizada.", "archivo": str(dest)}
+
+    # Ubuntu / Linux: instalar con diálogo gráfico de contraseña (pkexec) o abrir con gestor de software
+    if dest.suffix.lower() == ".deb":
+        pkexec = shutil.which("pkexec")
+        if pkexec:
+            cmd = (
+                f"{pkexec} dpkg -i {json.dumps(str(dest))} && "
+                "nohup /usr/bin/maquetador-editorial >/dev/null 2>&1 &"
+            )
+            subprocess.Popen(["sh", "-c", cmd], close_fds=True)
+            threading.Timer(1.5, server.shutdown).start()
+            return {
+                "ok": True,
+                "mensaje": f"Actualización verificada{bkp_note}. Introduce tu contraseña en la ventana del sistema para instalar y reiniciar la app.",
+                "archivo": str(dest),
+            }
+        xdg = shutil.which("xdg-open")
+        if xdg:
+            subprocess.Popen([xdg, str(dest)], close_fds=True)
+            return {
+                "ok": True,
+                "mensaje": f"Paquete verificado{bkp_note}. Se ha abierto el instalador del sistema para completar la actualización.",
+                "archivo": str(dest),
+            }
 
     return {
         "ok": True,

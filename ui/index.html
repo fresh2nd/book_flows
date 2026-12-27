@@ -76,7 +76,7 @@
         <button id="btn-update-app" class="btn btn-vermilion btn-full btn-sm hidden"></button>
         <button id="btn-open-files" class="btn btn-outline btn-full btn-sm">Archivos y configuración</button>
         <button id="btn-open-history" class="btn btn-outline btn-full btn-sm phase-item-btn" data-phase="historial">Historial de revisiones</button>
-        <button id="btn-open-ai" class="btn btn-outline btn-full btn-sm">Ajustes IA · <span id="ai-mode-badge">Copiar prompt</span></button>
+        <button id="btn-open-ai" class="btn btn-outline btn-full btn-sm">Ajustes IA · <span id="ai-mode-badge">Sin configurar</span></button>
       </div>
     </aside>
 
@@ -671,17 +671,14 @@
     <div class="modal-box" style="max-width:520px">
       <div class="mono-label accent">Configuración · Opcional</div>
       <h2 id="modal-ai-title" class="display-md">Ajustes de IA para revisiones</h2>
-      <p class="body-muted" style="margin-bottom:14px">Puedes seguir usando <strong>Copiar prompt</strong> (incluido en tu suscripción) o conectar una API key local (guardada solo en <code>config.local.json</code>, ignorado por Git).</p>
+      <p class="body-muted" style="margin-bottom:14px">Conecta una API key local de <strong>Gemini</strong> o <strong>Claude</strong> para generar revisiones editoriales y aplicar correcciones automáticas. Se guarda solo en <code>config.local.json</code>.</p>
 
-      <div class="preset-grid cols-3" id="ai-provider-grid" style="margin-bottom:16px">
-        <button type="button" class="preset-card selected" data-provider="prompt">
-          <strong>Copiar prompt</strong><span>Tu suscripción · 0 €</span>
-        </button>
-        <button type="button" class="preset-card" data-provider="gemini">
-          <strong>Gemini API</strong><span>Nivel gratuito</span>
+      <div class="preset-grid" style="grid-template-columns:1fr 1fr;margin-bottom:16px" id="ai-provider-grid">
+        <button type="button" class="preset-card selected" data-provider="gemini">
+          <strong>Gemini API</strong><span>Nivel gratuito (Google AI Studio)</span>
         </button>
         <button type="button" class="preset-card" data-provider="claude">
-          <strong>Claude API</strong><span>Pago por uso</span>
+          <strong>Claude API</strong><span>Pago por uso (Anthropic)</span>
         </button>
       </div>
 

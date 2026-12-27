@@ -756,22 +756,22 @@
 
     const container = $("rev-list");
     if (!items.length) {
-      const promptText = REV_PROMPTS[state.activeRevTab](state.slug);
-      const canUseAi = state.aiConfig && state.aiConfig.provider !== "prompt";
+      const canUseAi = hasActiveAiKey();
+      const providerLabel = state.aiConfig?.provider === "claude" ? "Claude" : "Gemini";
       container.innerHTML = `
         <div class="rev-empty">
           <p>No existe todavía el informe <code>03_revisiones/${state.activeRevTab}.md</code>.</p>
-          <p class="body-muted">Puedes generarlo directamente con IA (si configuraste Gemini/Claude en <strong>Ajustes IA</strong>) o copiar este prompt para usarlo en tu suscripción:</p>
-          <pre class="code-preview" style="margin:12px 0;font-size:12px">${escapeHtml(promptText)}</pre>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" id="btn-gen-rev-ai" class="btn btn-vermilion btn-sm" ${canUseAi ? "" : "disabled"}>Generar con IA (${canUseAi ? state.aiConfig.provider : "sin configurar"})</button>
-            <button type="button" id="btn-copy-rev-prompt" class="btn btn-outline btn-sm">Copiar prompt</button>
-          </div>
+          ${canUseAi
+            ? `<p class="body-muted">Pulsa el botón para generar la revisión automática con <strong>${providerLabel}</strong> sin modificar <code>02_manuscrito/</code>.</p>
+               <div style="margin-top:12px">
+                 <button type="button" id="btn-gen-rev-ai" class="btn btn-vermilion btn-sm">Generar con ${providerLabel}</button>
+               </div>`
+            : `<div class="help-callout" style="margin-top:12px">
+                 <div class="mono-label accent">API de IA no configurada</div>
+                 <p class="body-muted" style="margin:6px 0 10px">Para generar revisiones editoriales necesitas configurar una API key de <strong>Gemini</strong> (gratuita) o <strong>Claude</strong> en Ajustes IA.</p>
+                 <button type="button" id="btn-open-ai-from-rev" class="btn btn-ink btn-sm">Configurar API ahora</button>
+               </div>`}
         </div>`;
-      $("btn-copy-rev-prompt").addEventListener("click", async () => {
-        await navigator.clipboard.writeText(promptText).catch(() => {});
-        showToast("Prompt copiado al portapapeles");
-      });
       if (canUseAi) {
         $("btn-gen-rev-ai").addEventListener("click", async () => {
           const btn = $("btn-gen-rev-ai");
@@ -784,9 +784,11 @@
           } catch (err) {
             showToast(err.message, true);
             btn.disabled = false;
-            btn.textContent = `Generar con IA (${state.aiConfig.provider})`;
+            btn.textContent = `Generar con ${providerLabel}`;
           }
         });
+      } else {
+        $("btn-open-ai-from-rev").addEventListener("click", () => $("btn-open-ai").click());
       }
       return;
     }
@@ -1712,14 +1714,31 @@
   }
 
   // ---- Ajustes IA ----
-  state.aiConfig = { provider: "prompt", gemini_model: "gemini-3.5-flash-lite", claude_model: "claude-3-5-sonnet-latest", has_gemini_key: false, has_claude_key: false };
-  const AI_LABELS = { prompt: "Copiar prompt", gemini: "Gemini API", claude: "Claude API" };
+  state.aiConfig = { provider: "gemini", gemini_model: "gemini-3.5-flash-lite", claude_model: "claude-3-5-sonnet-latest", has_gemini_key: false, has_claude_key: false };
+  const AI_LABELS = { gemini: "Gemini API", claude: "Claude API" };
+
+  function hasActiveAiKey() {
+    if (!state.aiConfig) return false;
+    if (state.aiConfig.provider === "gemini") return Boolean(state.aiConfig.has_gemini_key);
+    if (state.aiConfig.provider === "claude") return Boolean(state.aiConfig.has_claude_key);
+    return false;
+  }
+
+  function updateAiBadge() {
+    const badge = $("ai-mode-badge");
+    if (!badge) return;
+    if (!hasActiveAiKey()) {
+      badge.textContent = "Sin configurar";
+      return;
+    }
+    badge.textContent = AI_LABELS[state.aiConfig.provider] || "Configurada";
+  }
 
   async function loadAiConfig() {
     try {
       const { config } = await api("/api/config");
       state.aiConfig = config;
-      $("ai-mode-badge").textContent = AI_LABELS[config.provider] || "Copiar prompt";
+      updateAiBadge();
     } catch {}
   }
 
@@ -1764,7 +1783,7 @@
   $("btn-ai-cancel").addEventListener("click", () => $("modal-ai").classList.add("hidden"));
 
   $("btn-ai-save").addEventListener("click", async () => {
-    const provider = $("ai-provider-grid").querySelector(".preset-card.selected")?.dataset.provider || "prompt";
+    const provider = $("ai-provider-grid").querySelector(".preset-card.selected")?.dataset.provider || "gemini";
     try {
       const { config } = await api("/api/config", {
         method: "PUT",
@@ -1778,7 +1797,7 @@
         }),
       });
       state.aiConfig = config;
-      $("ai-mode-badge").textContent = AI_LABELS[config.provider] || "Copiar prompt";
+      updateAiBadge();
       $("ai-test-result").textContent = "Ajustes guardados en config.local.json.";
       showToast("Ajustes de IA guardados");
       if (state.phase === "revision") renderRevisionTab();
