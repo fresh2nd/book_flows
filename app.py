@@ -858,6 +858,7 @@ class MaquetadorHandler(BaseHTTPRequestHandler):
                     aplicadas_set = set(aplicadas_list)
                     text = md_path.read_text(encoding="utf-8")
                     applied = 0
+                    applied_details: list[str] = []
                     manual_items = []
                     pending_approved = []
                     for t in ("ortotipografia", "ortografia", "referencias", "estilo"):
@@ -873,6 +874,7 @@ class MaquetadorHandler(BaseHTTPRequestHandler):
                             text = text.replace(orig, sug)
                             aplicadas_set.add(it["id"])
                             applied += 1
+                            applied_details.append(f"[{it['ubicacion']}] `{orig}` → `{sug}`")
                         else:
                             manual_items.append(it)
 
@@ -908,6 +910,7 @@ class MaquetadorHandler(BaseHTTPRequestHandler):
                                         if orig and rep and orig in text:
                                             text = text.replace(orig, rep)
                                             ai_applied += 1
+                                            applied_details.append(f"[IA] `{orig[:60]}` → `{rep[:60]}`")
                                             if patch.get("id"):
                                                 applied_ids.add(patch["id"])
                                     for it in list(manual_items):
@@ -921,7 +924,9 @@ class MaquetadorHandler(BaseHTTPRequestHandler):
                     if total_applied > 0:
                         md_path.write_text(text, encoding="utf-8")
                         aplicadas_path.write_text(json.dumps(sorted(aplicadas_set), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-                        append_changelog(book_dir, f"Aplicadas {total_applied} correcciones aprobadas ({applied} exactas, {ai_applied} con IA).")
+                        append_changelog(book_dir, f"Aplicadas {total_applied} correcciones aprobadas ({applied} exactas, {ai_applied} con IA):")
+                        for detail in applied_details:
+                            append_changelog(book_dir, f"  {detail}")
                     self.send_json({"ok": True, "aplicadas": total_applied, "manuales": len(manual_items), "con_ia": ai_applied})
                     return
 

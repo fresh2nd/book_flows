@@ -126,6 +126,7 @@
     else if (phase === "revision") await loadRevisiones();
     else if (phase === "maquetacion") await loadMaquetacion();
     else if (phase === "galeradas") await loadGaleradas();
+    else if (phase === "historial") await loadHistorial();
   }
 
   // ---- FASE 00: Ficha técnica ----
@@ -903,18 +904,23 @@
   $("btn-compile-galeradas").addEventListener("click", handleCompile);
 
   // Historial de revisiones (CHANGELOG.md)
-  $("btn-open-history").addEventListener("click", async () => {
-    if (!state.slug) return;
+  async function loadHistorial() {
     $("history-content").textContent = "Cargando...";
-    $("modal-history").classList.remove("hidden");
     try {
       const { contenido } = await api(`/api/libros/${state.slug}/changelog`);
       $("history-content").textContent = contenido.trim() || "Todavía no hay entradas en CHANGELOG.md.";
     } catch (err) {
       $("history-content").textContent = err.message;
     }
+  }
+  $("btn-open-history").addEventListener("click", async () => {
+    if (!state.slug) return;
+    state.phase = "historial";
+    document.querySelectorAll(".phase-item").forEach((b) => b.classList.remove("active"));
+    toggleRail(false);
+    await loadPhase("historial");
   });
-  $("btn-history-close").addEventListener("click", () => $("modal-history").classList.add("hidden"));
+  $("btn-refresh-history").addEventListener("click", loadHistorial);
 
   // New book modal
   function openNewBookModal() {

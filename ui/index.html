@@ -72,7 +72,7 @@
 
       <div class="rail-bottom">
         <div id="tools-status" class="tools-status mono-meta"></div>
-        <button id="btn-open-history" class="btn btn-outline btn-full btn-sm">Historial de revisiones</button>
+        <button id="btn-open-history" class="btn btn-outline btn-full btn-sm phase-item-btn" data-phase="historial">Historial de revisiones</button>
         <button id="btn-open-ai" class="btn btn-outline btn-full btn-sm">Ajustes IA · <span id="ai-mode-badge">Copiar prompt</span></button>
       </div>
     </aside>
@@ -427,6 +427,19 @@
           </aside>
         </div>
       </section>
+      <!-- VISTA: Historial de revisiones -->
+      <section id="view-historial" class="phase-view hidden">
+        <header class="stage-header">
+          <div class="header-title-group">
+            <span class="mono-label accent">Registro · CHANGELOG.md</span>
+            <h1 class="display-lg">Historial de revisiones</h1>
+          </div>
+          <button id="btn-refresh-history" class="btn btn-outline btn-sm">Actualizar</button>
+        </header>
+        <div style="padding:24px 28px">
+          <pre id="history-content" class="code-preview" style="max-height:74vh;min-height:360px">Cargando...</pre>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -514,18 +527,6 @@
         <button type="button" id="btn-ai-test" class="btn btn-outline btn-sm">Probar conexión</button>
         <button type="button" id="btn-ai-cancel" class="btn btn-outline btn-sm">Cerrar</button>
         <button type="button" id="btn-ai-save" class="btn btn-ink btn-sm">Guardar ajustes</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal: Historial de revisiones (CHANGELOG.md) -->
-  <div id="modal-history" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-history-title">
-    <div class="modal-box" style="max-width:560px">
-      <div class="mono-label accent">Registro · CHANGELOG.md</div>
-      <h2 id="modal-history-title" class="display-md">Historial de revisiones</h2>
-      <pre id="history-content" class="code-preview" style="max-height:380px;margin-top:12px">Cargando...</pre>
-      <div class="modal-actions">
-        <button type="button" id="btn-history-close" class="btn btn-outline btn-sm">Cerrar</button>
       </div>
     </div>
   </div>
