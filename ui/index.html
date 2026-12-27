@@ -73,6 +73,8 @@
 
       <div class="rail-bottom">
         <div id="tools-status" class="tools-status mono-meta"></div>
+        <button id="btn-update-app" class="btn btn-vermilion btn-full btn-sm hidden"></button>
+        <button id="btn-open-files" class="btn btn-outline btn-full btn-sm">Archivos y configuración</button>
         <button id="btn-open-history" class="btn btn-outline btn-full btn-sm phase-item-btn" data-phase="historial">Historial de revisiones</button>
         <button id="btn-open-ai" class="btn btn-outline btn-full btn-sm">Ajustes IA · <span id="ai-mode-badge">Copiar prompt</span></button>
       </div>
@@ -151,6 +153,32 @@
                 <input id="f-paginas" type="number" min="20" max="1500" placeholder="280" />
               </div>
             </div>
+
+            <details class="guide-details" style="margin-top:14px">
+              <summary class="mono-label">Páginas preliminares y finales (opcional)</summary>
+              <div style="margin-top:12px">
+                <label class="checkbox-row" style="margin-bottom:14px">
+                  <input id="f-mostrar-creditos" type="checkbox" class="rev-check" checked />
+                  <span>Generar página de créditos / copyright / ISBN automática</span>
+                </label>
+                <div class="field">
+                  <label for="f-dedicatoria">Dedicatoria</label>
+                  <textarea id="f-dedicatoria" class="field-textarea" rows="2" placeholder="Para..."></textarea>
+                </div>
+                <div class="field">
+                  <label for="f-epigrafe">Epígrafe (cita inicial)</label>
+                  <textarea id="f-epigrafe" class="field-textarea" rows="2" placeholder="«Cita breve...» — Autor"></textarea>
+                </div>
+                <div class="field">
+                  <label for="f-agradecimientos">Agradecimientos (final)</label>
+                  <textarea id="f-agradecimientos" class="field-textarea" rows="3" placeholder="Texto opcional al final del libro"></textarea>
+                </div>
+                <div class="field" style="margin-bottom:4px">
+                  <label for="f-biografia">Sobre el autor (final)</label>
+                  <textarea id="f-biografia" class="field-textarea" rows="3" placeholder="Biografía breve opcional"></textarea>
+                </div>
+              </div>
+            </details>
           </div>
 
           <div class="split-col col-presets">
@@ -226,6 +254,10 @@
                 <input id="f-m-sup" type="text" placeholder="Superior (2.0cm)" />
                 <input id="f-m-inf" type="text" placeholder="Inferior (2.2cm)" />
               </div>
+              <div id="kdp-gutter-hint" class="gutter-hint hidden">
+                <span id="kdp-gutter-text" class="mono-meta"></span>
+                <button type="button" id="btn-apply-gutter" class="link-btn mono-label accent hidden">Aplicar recomendado</button>
+              </div>
             </div>
 
             <!-- 4. Tipografía -->
@@ -249,6 +281,33 @@
                 <input id="f-fuente" type="text" placeholder="Fuente" />
                 <input id="f-tamano" type="text" placeholder="11pt" />
                 <input id="f-interlineado" type="text" placeholder="1.35em" />
+              </div>
+            </div>
+
+            <!-- 5. Estilo de capítulos y sangría -->
+            <div class="preset-group">
+              <div class="preset-head">
+                <span class="mono-label">5 · Estilo de capítulos y sangría</span>
+                <span class="mono-meta">Acabado editorial</span>
+              </div>
+              <div class="preset-grid cols-3" id="preset-capitulo">
+                <button type="button" class="preset-card selected" data-cap="clasico">
+                  <strong>Clásico</strong><span>Centrado tradicional</span>
+                </button>
+                <button type="button" class="preset-card" data-cap="minimalista">
+                  <strong>Minimalista</strong><span>Izquierda + línea fina</span>
+                </button>
+                <button type="button" class="preset-card" data-cap="ornamental">
+                  <strong>Ornamental</strong><span>Centrado con ✦ y filete</span>
+                </button>
+              </div>
+              <div class="preset-head" style="margin-top:12px">
+                <span class="mono-meta">Sangría de primera línea</span>
+                <div class="seg-group" id="preset-sangria">
+                  <button type="button" class="seg-btn active" data-sangria="1.2em">1.2em (estándar)</button>
+                  <button type="button" class="seg-btn" data-sangria="1.5em">1.5em (amplia)</button>
+                  <button type="button" class="seg-btn" data-sangria="0em">Sin sangría</button>
+                </div>
               </div>
             </div>
 
@@ -286,18 +345,43 @@
             </label>
 
             <div class="info-box">
-              <div class="mono-label">Originales en 01_original/</div>
+              <div class="preset-head" style="margin-bottom:4px">
+                <span class="mono-label">Originales en 01_original/</span>
+                <button type="button" id="btn-open-orig-folder" class="link-btn mono-label accent">Abrir carpeta</button>
+              </div>
               <ul id="docx-list" class="clean-list"></ul>
             </div>
 
             <div class="info-box">
-              <div class="mono-label">Vía Google Drive</div>
-              <p class="body-muted">Pega aquí el enlace de la carpeta o documento de Google Drive (si aún no hay permisos configurados, se guardará en <code>libro.yaml</code> para usarlo cuando conectes Drive).</p>
+              <div class="mono-label">Traer desde Google Docs / Google Drive</div>
+              <p class="body-muted">Pega el enlace de tu documento de Google Docs y pulsa <strong>Traer desde Google Docs</strong> para descargarlo e importarlo automáticamente.</p>
               <div class="drive-row">
-                <input id="drive-url-input" type="url" placeholder="https://drive.google.com/drive/folders/..." />
-                <button id="btn-save-drive" type="button" class="btn btn-outline btn-sm" disabled>Guardar enlace</button>
+                <input id="drive-url-input" type="url" placeholder="https://docs.google.com/document/d/..." />
+                <button id="btn-import-gdocs" type="button" class="btn btn-ink btn-sm" disabled>Traer desde Google Docs</button>
+                <button id="btn-save-drive" type="button" class="btn btn-outline btn-sm" disabled title="Guardar solo el enlace en libro.yaml">Guardar</button>
               </div>
               <div id="drive-status" class="mono-meta" style="margin-top:6px"></div>
+
+              <div id="drive-help-box" class="help-callout hidden">
+                <div class="mono-label accent">Este documento es privado en Google</div>
+                <p class="body-muted" style="margin:6px 0 8px">Tienes dos formas rápidas de traerlo (sin configurar cuentas ni claves):</p>
+                <ol class="guide-steps">
+                  <li><strong>Opción rápida (1 clic):</strong> en Google Docs pulsa <em>Compartir → Acceso general → Cualquier persona con el enlace (Lector)</em>, vuelve aquí y pulsa <strong>Traer desde Google Docs</strong>. Después puedes volver a ponerlo privado.</li>
+                  <li><strong>Sin cambiar permisos:</strong> abre tu documento, ve a <em>Archivo → Descargar → Microsoft Word (.docx)</em> y arrástralo al recuadro de arriba.</li>
+                </ol>
+                <div style="margin-top:8px">
+                  <a id="drive-open-link" href="#" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Abrir documento en Google Docs</a>
+                </div>
+              </div>
+
+              <details class="guide-details">
+                <summary class="mono-label">Ayuda: ¿cómo cojo mi novela de Google Drive?</summary>
+                <ol class="guide-steps">
+                  <li><strong>Desde Google Docs (recomendado):</strong> abre tu novela en Google Docs, copia la dirección web de arriba y pégala aquí. Si tiene enlace compartido como lector, se importa en 1 clic.</li>
+                  <li><strong>Desde el ordenador:</strong> en Google Docs pulsa <em>Archivo → Descargar → Microsoft Word (.docx)</em> y arrastra el archivo descargado a la zona de arriba.</li>
+                  <li><strong>Si usas Google Drive para Escritorio (Windows):</strong> puedes pulsar el recuadro de arriba y elegir el archivo directamente desde tu unidad <code>G:\Mi unidad\...</code>.</li>
+                </ol>
+              </details>
             </div>
           </div>
 
@@ -344,13 +428,33 @@
 
         <div class="split-grid">
           <div class="split-col col-meta">
-            <div class="mono-label section-kicker">Imágenes en 02_manuscrito/imagenes/</div>
+            <div class="preset-head" style="margin-bottom:12px">
+              <span class="mono-label">Imágenes en 02_manuscrito/imagenes/</span>
+              <button type="button" id="btn-open-img-folder" class="link-btn mono-label accent">Abrir carpeta</button>
+            </div>
+            <label for="img-upload-input" id="img-dropzone" class="dropzone dropzone-compact">
+              <input id="img-upload-input" type="file" accept=".png,.jpg,.jpeg,.webp,.svg" class="sr-only" />
+              <div class="dropzone-compact-title">Subir o arrastrar imagen (PNG, JPG, WebP, SVG)</div>
+              <div class="mono-meta">También puedes pegar una captura con Ctrl+V</div>
+            </label>
             <div id="img-gallery" class="img-gallery"></div>
           </div>
           <div class="split-col col-presets">
+            <div id="typ-stale-banner" class="help-callout hidden" style="margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+              <div>
+                <div class="mono-label accent">Manuscrito actualizado</div>
+                <div class="body-muted" style="margin:2px 0 0;font-size:12.5px"><code>manuscrito.md</code> cambió tras generar <code>main.typ</code> (ej. tras aplicar revisiones).</div>
+              </div>
+              <button type="button" id="btn-sync-from-md" class="btn btn-ink btn-sm">Sincronizar desde manuscrito</button>
+            </div>
             <div class="preset-head">
               <span class="mono-label">04_maquetacion/main.typ</span>
-              <span class="mono-meta">Ruta de láminas: /libros/&lt;slug&gt;/02_manuscrito/imagenes/...</span>
+              <div class="quick-typ-bar" id="quick-typ-bar">
+                <button type="button" class="seg-btn" data-ins="\n\n= Nuevo capítulo\n\n">+ Capítulo</button>
+                <button type="button" class="seg-btn" data-ins="\n\n== Subtítulo\n\n">+ Subtítulo</button>
+                <button type="button" class="seg-btn" data-ins="\n\n#escena\n\n">+ Escena</button>
+                <button type="button" class="seg-btn" data-ins="\n\n#pagebreak()\n\n">+ Salto pág.</button>
+              </div>
             </div>
             <textarea id="main-typ-editor" class="code-editor" spellcheck="false" placeholder="Pulsa «Compilar PDF + EPUB» para generar un main.typ inicial a partir de manuscrito.md o escríbelo aquí."></textarea>
           </div>
@@ -378,7 +482,9 @@
                   <button id="btn-mode-single" class="seg-btn">Simple</button>
                   <button id="btn-mode-double" class="seg-btn active">Doble</button>
                 </div>
+                <button id="btn-galeradas-insert-img" class="btn btn-ink btn-sm" title="Subir e insertar una imagen en la página actual">+ Imagen</button>
                 <button id="btn-compile-galeradas" class="btn btn-vermilion btn-sm">Compilar</button>
+                <button id="btn-open-out-folder" class="btn btn-outline btn-sm" title="Abrir carpeta 05_salida en el explorador">Abrir carpeta</button>
                 <a id="link-epub" class="btn btn-outline btn-sm hidden" download>Descargar EPUB</a>
               </div>
             </div>
@@ -532,6 +638,131 @@
     </div>
   </div>
 
+  <!-- Modal: Insertar imagen (Maquetación / Galeradas) -->
+  <div id="modal-insert-image" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-img-title">
+    <div class="modal-box" style="max-width:540px">
+      <div id="modal-img-kicker" class="mono-label accent">Insertar imagen</div>
+      <h2 id="modal-img-title" class="display-md">Añadir imagen a la maquetación</h2>
+
+      <div id="modal-img-picker-wrap" class="field" style="margin-top:12px">
+        <label for="ins-img-select">Imagen del libro (o sube una nueva abajo)</label>
+        <select id="ins-img-select"></select>
+        <label for="ins-img-file" id="ins-img-drop" class="dropzone dropzone-compact" style="margin:10px 0 0">
+          <input id="ins-img-file" type="file" accept=".png,.jpg,.jpeg,.webp,.svg" class="sr-only" />
+          <div class="dropzone-compact-title">Subir nueva imagen o pegar con Ctrl+V</div>
+          <div class="mono-meta">Se guarda automáticamente en 02_manuscrito/imagenes/</div>
+        </label>
+      </div>
+
+      <div id="ins-img-preview-row" class="img-preview-mini hidden">
+        <img id="ins-img-thumb" src="" alt="" />
+        <div>
+          <strong id="ins-img-name">—</strong>
+          <div id="ins-img-meta" class="mono-meta">—</div>
+        </div>
+      </div>
+
+      <div id="ins-position-wrap" class="field">
+        <label>Dónde insertarla</label>
+        <div class="preset-grid cols-3" id="ins-pos-grid">
+          <button type="button" class="preset-card" data-pos="antes_pagina">
+            <strong>Antes de pág.</strong><span id="ins-pos-before-lbl">Inicio de página</span>
+          </button>
+          <button type="button" class="preset-card selected" data-pos="despues_pagina">
+            <strong>Después de pág.</strong><span id="ins-pos-after-lbl">Final de página</span>
+          </button>
+          <button type="button" class="preset-card" data-pos="tras_seccion">
+            <strong>Tras capítulo</strong><span>Elegir sección</span>
+          </button>
+        </div>
+        <div id="ins-section-row" class="hidden" style="margin-top:10px">
+          <select id="ins-section-select" class="full-select"></select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Estilo en la maquetación</label>
+        <div class="preset-grid" style="grid-template-columns:1fr 1fr" id="ins-mode-grid">
+          <button type="button" class="preset-card selected" data-mode="lamina">
+            <strong>Lámina (página completa)</strong><span>#lamina · centrada en su página</span>
+          </button>
+          <button type="button" class="preset-card" data-mode="bloque">
+            <strong>En bloque (inline)</strong><span>#ilustracion · dentro del texto</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="ins-bleed-row" class="field">
+        <label class="checkbox-row">
+          <input id="ins-full-bleed" type="checkbox" class="rev-check" />
+          <span>A sangre completa (hasta el borde del papel, sin márgenes ni pie)</span>
+        </label>
+      </div>
+
+      <div id="ins-width-row" class="field hidden">
+        <label>Ancho de la ilustración</label>
+        <div class="seg-group" id="ins-width-group">
+          <button type="button" class="seg-btn" data-w="60%">60%</button>
+          <button type="button" class="seg-btn active" data-w="80%">80%</button>
+          <button type="button" class="seg-btn" data-w="100%">100%</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="ins-caption">Pie de foto (opcional)</label>
+        <input id="ins-caption" type="text" placeholder="Ej. Mapa del archipiélago" />
+      </div>
+
+      <label id="ins-epub-wrap" class="checkbox-row">
+        <input id="ins-sync-epub" type="checkbox" class="rev-check" checked />
+        <span>Añadir también al EPUB (<code>02_manuscrito/manuscrito.md</code>)</span>
+      </label>
+
+      <div id="ins-status" class="mono-meta" style="min-height:18px;margin-top:8px"></div>
+
+      <div class="modal-actions">
+        <button type="button" id="btn-ins-cancel" class="btn btn-outline btn-sm">Cancelar</button>
+        <button type="button" id="btn-ins-submit" class="btn btn-vermilion btn-sm">Insertar y compilar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Archivos y configuración -->
+  <div id="modal-files" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-files-title">
+    <div class="modal-box" style="max-width:640px">
+      <div class="mono-label accent">Ubicación de archivos y ajustes</div>
+      <h2 id="modal-files-title" class="display-md">Dónde está cada archivo</h2>
+      <p class="body-muted" style="margin-bottom:14px">Tus libros y tu configuración viven en tu carpeta de documentos, separados del programa para que nunca se borren al actualizar.</p>
+
+      <div id="files-general-list" class="files-list"></div>
+
+      <details class="guide-details" style="margin-top:12px">
+        <summary class="mono-label">Cambiar carpeta de biblioteca (Google Drive / OneDrive / otra ruta)</summary>
+        <p class="body-muted" style="font-size:12px;margin:6px 0 8px">Si quieres guardar tus libros dentro de tu carpeta sincronizada de Google Drive o OneDrive, pega aquí la ruta completa.</p>
+        <div class="drive-row" style="margin-top:0">
+          <input id="custom-data-dir-input" type="text" placeholder="Ej. C:\Users\Sandra\Google Drive\MaquetadorEditorial" />
+          <button type="button" id="btn-save-data-dir" class="btn btn-ink btn-sm">Cambiar</button>
+          <button type="button" id="btn-reset-data-dir" class="btn btn-outline btn-sm">Por defecto</button>
+        </div>
+      </details>
+
+      <div id="files-book-section" class="hidden" style="margin-top:16px">
+        <div class="preset-head" style="margin-bottom:8px">
+          <span id="files-book-heading" class="mono-label accent">Libro activo</span>
+          <button type="button" id="btn-open-book-root" class="btn btn-outline btn-sm">Abrir carpeta del libro</button>
+        </div>
+        <div id="files-book-list" class="files-list"></div>
+      </div>
+
+      <div id="files-update-status" class="mono-meta" style="min-height:18px;margin-top:12px"></div>
+
+      <div class="modal-actions">
+        <button type="button" id="btn-check-updates-manual" class="btn btn-outline btn-sm">Buscar actualizaciones</button>
+        <button type="button" id="btn-files-close" class="btn btn-ink btn-sm">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: Confirmación de borrado -->
   <div id="modal-confirm" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-box">
@@ -547,8 +778,8 @@
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <!-- PDF.js desde CDN con fallback automático al visor nativo si no hay red -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+  <!-- PDF.js local (100% offline) -->
+  <script src="/ui/vendor/pdf.min.js" defer></script>
   <script src="/ui/app.js" defer></script>
 </body>
 </html>

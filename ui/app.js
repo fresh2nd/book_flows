@@ -46,7 +46,8 @@
     const data = await api("/api/libros");
     state.books = data.libros || [];
     const h = data.herramientas || {};
-    $("tools-status").textContent = `Pandoc ${h.pandoc ? "OK" : "Falta"} · Typst ${h.typst ? "OK" : "Falta"}`;
+    const ver = data.version ? `v${data.version} · ` : "";
+    $("tools-status").textContent = `${ver}Pandoc ${h.pandoc ? "OK" : "Falta"} · Typst ${h.typst ? "OK" : "Falta"}`;
 
     const sel = $("book-select");
     sel.innerHTML = "";
@@ -205,9 +206,86 @@
     $("f-fuente").value = font;
     $("f-tamano").value = ficha.tamano_cuerpo || "11pt";
     $("f-interlineado").value = ficha.interlineado || "1.35em";
+
+    // Estilo de capítulo y sangría (P2)
+    const estiloCap = ficha.estilo_capitulo || "clasico";
+    $("preset-capitulo").querySelectorAll(".preset-card").forEach((b) => {
+      b.classList.toggle("selected", b.dataset.cap === estiloCap);
+    });
+    const sangriaVal = ficha.sangria || "1.2em";
+    $("preset-sangria").querySelectorAll(".seg-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.sangria === sangriaVal);
+    });
+
+    // Preliminares y finales (P2)
+    $("f-mostrar-creditos").checked = String(ficha.mostrar_creditos ?? "true").toLowerCase() !== "false";
+    $("f-dedicatoria").value = ficha.dedicatoria || "";
+    $("f-epigrafe").value = ficha.epigrafe || "";
+    $("f-agradecimientos").value = ficha.agradecimientos || "";
+    $("f-biografia").value = ficha.biografia_autor || "";
+
     updateTypeSample();
+    updateKdpGutterHint();
     setFichaDirty(false);
   }
+
+  let kdpRecommendedInterior = "2.2cm";
+  function parseCm(val) {
+    const s = String(val || "").trim().toLowerCase();
+    const num = parseFloat(s);
+    if (!Number.isFinite(num)) return null;
+    if (s.endsWith("in")) return num * 2.54;
+    if (s.endsWith("mm")) return num / 10;
+    return num; // cm
+  }
+
+  function updateKdpGutterHint() {
+    const pages = parseInt($("f-paginas").value, 10);
+    const box = $("kdp-gutter-hint");
+    if (!pages || pages < 24) {
+      box.classList.add("hidden");
+      return;
+    }
+    let minCm = 0.95, recCm = 1.8;
+    if (pages > 700) { minCm = 2.22; recCm = 2.6; }
+    else if (pages > 500) { minCm = 1.91; recCm = 2.4; }
+    else if (pages > 300) { minCm = 1.59; recCm = 2.2; }
+    else if (pages > 150) { minCm = 1.27; recCm = 2.0; }
+
+    kdpRecommendedInterior = `${recCm.toFixed(1)}cm`;
+    const spineCream = (pages * 0.0635).toFixed(1);
+    const curCm = parseCm($("f-m-int").value);
+    const tooSmall = curCm !== null && curCm < minCm;
+    box.classList.remove("hidden");
+    box.classList.toggle("warn", tooSmall);
+    $("kdp-gutter-text").textContent = tooSmall
+      ? `Aviso KDP (${pages} págs.): el margen interior actual es menor al mínimo (${minCm} cm). Lomo aprox. ${spineCream} mm · Recomendado: ${kdpRecommendedInterior}.`
+      : `KDP (${pages} págs.): lomo aprox. ${spineCream} mm (papel crema) · margen interior mín. ${minCm} cm (recomendado ${kdpRecommendedInterior}).`;
+    $("btn-apply-gutter").classList.toggle("hidden", !tooSmall && curCm !== null && Math.abs(curCm - recCm) < 0.05);
+  }
+
+  $("btn-apply-gutter").addEventListener("click", () => {
+    $("f-m-int").value = kdpRecommendedInterior;
+    $("preset-margenes").querySelectorAll(".preset-card").forEach((b) => b.classList.toggle("selected", b.dataset.m === "manual"));
+    $("manual-margenes").classList.remove("hidden");
+    updateKdpGutterHint();
+    setFichaDirty(true);
+  });
+
+  $("preset-capitulo").addEventListener("click", (e) => {
+    const btn = e.target.closest(".preset-card");
+    if (!btn) return;
+    $("preset-capitulo").querySelectorAll(".preset-card").forEach((b) => b.classList.toggle("selected", b === btn));
+    setFichaDirty(true);
+  });
+
+  $("preset-sangria").addEventListener("click", (e) => {
+    const btn = e.target.closest(".seg-btn");
+    if (!btn) return;
+    $("preset-sangria").querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    updateTypeSample();
+    setFichaDirty(true);
+  });
 
   let fichaDirty = false;
   function setFichaDirty(dirty) {
@@ -226,6 +304,8 @@
     const pt = parseFloat(size) || 11;
     p.style.fontSize = `${Math.max(13, Math.min(22, pt * 1.45))}px`;
     p.style.lineHeight = lead.endsWith("em") ? parseFloat(lead) : 1.45;
+    const sangria = $("preset-sangria").querySelector(".seg-btn.active")?.dataset.sangria || "1.2em";
+    p.style.textIndent = sangria;
   }
 
   $("preset-formato").addEventListener("click", (e) => {
@@ -289,16 +369,21 @@
   });
 
   ["f-fuente", "f-tamano", "f-interlineado"].forEach((id) => $(id).addEventListener("input", () => { updateTypeSample(); setFichaDirty(true); }));
-  ["f-titulo", "f-subtitulo", "f-autor", "f-idioma", "f-editorial", "f-isbn-papel", "f-isbn-ebook", "f-fecha", "f-paginas", "f-ancho", "f-alto", "f-sangrado", "f-m-int", "f-m-ext", "f-m-sup", "f-m-inf"].forEach((id) => {
+  ["f-titulo", "f-subtitulo", "f-autor", "f-idioma", "f-editorial", "f-isbn-papel", "f-isbn-ebook", "f-fecha", "f-paginas", "f-ancho", "f-alto", "f-sangrado", "f-m-int", "f-m-ext", "f-m-sup", "f-m-inf", "f-dedicatoria", "f-epigrafe", "f-agradecimientos", "f-biografia"].forEach((id) => {
     const el = $(id);
     if (el) el.addEventListener("input", () => {
       if (id === "f-titulo") $("ficha-heading").textContent = el.value || state.slug;
+      if (id === "f-paginas" || id === "f-m-int") updateKdpGutterHint();
       setFichaDirty(true);
     });
   });
+  $("f-mostrar-creditos").addEventListener("change", () => setFichaDirty(true));
   ["preset-formato", "preset-sangrado", "preset-margenes", "preset-fuente"].forEach((id) => {
     $(id).addEventListener("click", (e) => {
-      if (e.target.closest(".preset-card")) setFichaDirty(true);
+      if (e.target.closest(".preset-card")) {
+        if (id === "preset-margenes") updateKdpGutterHint();
+        setFichaDirty(true);
+      }
     });
   });
 
@@ -328,15 +413,26 @@
       fuente_cuerpo: $("f-fuente").value.trim() || "EB Garamond",
       tamano_cuerpo: $("f-tamano").value.trim() || "11pt",
       interlineado: $("f-interlineado").value.trim() || "1.35em",
+      sangria: $("preset-sangria").querySelector(".seg-btn.active")?.dataset.sangria || "1.2em",
+      estilo_capitulo: $("preset-capitulo").querySelector(".preset-card.selected")?.dataset.cap || "clasico",
       fuente_titulos: $("f-fuente").value.trim() || "EB Garamond",
+      mostrar_creditos: $("f-mostrar-creditos").checked,
+      dedicatoria: $("f-dedicatoria").value.trim(),
+      epigrafe: $("f-epigrafe").value.trim(),
+      agradecimientos: $("f-agradecimientos").value.trim(),
+      biografia_autor: $("f-biografia").value.trim(),
     };
     try {
-      await api(`/api/libros/${state.slug}/ficha`, {
+      const res = await api(`/api/libros/${state.slug}/ficha`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ficha }),
       });
-      showToast("Guardado en libro.yaml");
+      showToast(
+        res.main_typ_sincronizado
+          ? "Guardado en libro.yaml y sincronizado con main.typ"
+          : "Guardado en libro.yaml"
+      );
       await loadBooks(state.slug);
     } catch (err) {
       showToast(err.message, true);
@@ -367,9 +463,12 @@
     const { ficha } = await api(`/api/libros/${state.slug}/ficha`);
     state.ficha = ficha;
     $("drive-url-input").value = ficha.drive_url || "";
-    $("btn-save-drive").disabled = !$("drive-url-input").value.trim();
+    const hasUrl = Boolean($("drive-url-input").value.trim());
+    $("btn-save-drive").disabled = !hasUrl;
+    $("btn-import-gdocs").disabled = !hasUrl;
+    $("drive-help-box").classList.add("hidden");
     $("drive-status").textContent = ficha.drive_url
-      ? "Enlace guardado en libro.yaml (descarga automática requiere configurar permisos de Drive)."
+      ? "Enlace guardado en libro.yaml. Pulsa «Traer desde Google Docs» para descargarlo e importarlo."
       : "";
 
     $("ingesta-stats").textContent = data.preview
@@ -379,8 +478,49 @@
   }
 
   $("drive-url-input").addEventListener("input", (e) => {
-    $("btn-save-drive").disabled = !e.target.value.trim();
+    const hasUrl = Boolean(e.target.value.trim());
+    $("btn-save-drive").disabled = !hasUrl;
+    $("btn-import-gdocs").disabled = !hasUrl;
+    $("drive-help-box").classList.add("hidden");
   });
+
+  $("btn-import-gdocs").addEventListener("click", async () => {
+    const url = $("drive-url-input").value.trim();
+    if (!url || !state.slug) return;
+    const btn = $("btn-import-gdocs");
+    const prev = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Descargando...";
+    $("drive-help-box").classList.add("hidden");
+    $("drive-status").textContent = "Descargando .docx desde Google Docs e importando a Markdown...";
+    try {
+      const res = await fetch(`/api/libros/${state.slug}/importar-gdocs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (data.needs_permission) {
+          $("drive-status").textContent = data.error || "El documento es privado.";
+          $("drive-open-link").href = data.doc_url || url;
+          $("drive-help-box").classList.remove("hidden");
+          return;
+        }
+        throw new Error(data.error || `Error ${res.status}`);
+      }
+      $("drive-status").textContent = `Importado ${data.filename}: ${data.capitulos} capítulos, ${data.imagenes.length} imágenes.`;
+      showToast(`Traído de Google Docs: ${data.capitulos} capítulos`);
+      await loadBooks(state.slug);
+    } catch (err) {
+      $("drive-status").textContent = err.message;
+      showToast(err.message, true);
+    } finally {
+      btn.disabled = !$("drive-url-input").value.trim();
+      btn.textContent = prev;
+    }
+  });
+
   $("btn-save-drive").addEventListener("click", async () => {
     const url = $("drive-url-input").value.trim();
     if (!url) return;
@@ -392,7 +532,7 @@
         body: JSON.stringify({ ficha }),
       });
       state.ficha = ficha;
-      $("drive-status").textContent = "Enlace guardado en libro.yaml (descarga automática requiere configurar permisos de Drive).";
+      $("drive-status").textContent = "Enlace guardado en libro.yaml.";
       showToast("Enlace de Google Drive guardado");
     } catch (err) {
       showToast(err.message, true);
@@ -634,28 +774,396 @@
   });
 
   // ---- FASE 03: Maquetación ----
-  async function loadMaquetacion() {
-    const data = await api(`/api/libros/${state.slug}/imagenes`);
+  state.imagenes = [];
+  state.secciones = [];
+  const insModal = {
+    context: "editor", // "editor" | "galeradas"
+    selectedName: "",
+    posicion: "despues_pagina",
+    modo: "lamina",
+    ancho: "80%",
+    pageNum: 1,
+  };
+
+  async function uploadImageFile(file) {
+    if (!file || !state.slug) return null;
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    const fname = ["png", "jpg", "jpeg", "webp", "svg"].includes(ext) ? file.name : `captura-${Date.now()}.png`;
+    const buf = await file.arrayBuffer();
+    const res = await api(`/api/libros/${state.slug}/imagenes/subir?filename=${encodeURIComponent(fname)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: buf,
+    });
+    showToast(`Imagen guardada: ${res.imagen.nombre}`);
+    return res.imagen;
+  }
+
+  function renderImgGallery(imagenes) {
+    state.imagenes = imagenes || [];
     const gal = $("img-gallery");
-    if (!data.imagenes.length) {
+    if (!state.imagenes.length) {
       gal.innerHTML = `<p class="body-muted">No hay imágenes todavía en <code>02_manuscrito/imagenes/</code>.</p>`;
-    } else {
-      gal.innerHTML = data.imagenes.map((im) => `
-        <div class="img-card">
-          <img src="${im.url}" alt="${escapeHtml(im.nombre)}" />
-          <div>
-            <strong>${escapeHtml(im.nombre)}</strong>
-            <div class="mono-meta">${im.ancho_px ? `${im.ancho_px} × ${im.alto_px} px` : "Dimensiones n/d"} · ${(im.bytes / 1024).toFixed(1)} KB</div>
-            <div class="mono-meta ${im.apta_300dpi ? "badge-ok" : "badge-warn"}">
-              ${im.apta_300dpi === null ? "Formato no PNG/JPG" : (im.apta_300dpi ? "Resolución apta para impresión" : "Revisar resolución (objetivo ≥ 300 dpi)")}
-            </div>
+      return;
+    }
+    gal.innerHTML = state.imagenes.map((im) => `
+      <div class="img-card" data-name="${escapeHtml(im.nombre)}">
+        <img src="${im.url}" alt="${escapeHtml(im.nombre)}" />
+        <div>
+          <strong>${escapeHtml(im.nombre)}</strong>
+          <div class="mono-meta">${im.ancho_px ? `${im.ancho_px} × ${im.alto_px} px` : "Dimensiones n/d"} · ${(im.bytes / 1024).toFixed(1)} KB</div>
+          <div class="mono-meta ${im.apta_300dpi ? "badge-ok" : "badge-warn"}">
+            ${im.apta_300dpi === null ? "Formato SVG/otro" : (im.apta_300dpi ? "Resolución apta (≥ 300 dpi)" : "Revisar resolución (< 1400 px)")}
+          </div>
+          <div class="img-card-actions">
+            <button type="button" class="btn btn-ink btn-sm btn-img-insert">Insertar en cursor</button>
+            <button type="button" class="btn btn-outline btn-sm btn-img-delete">Borrar</button>
           </div>
         </div>
-      `).join("");
-    }
+      </div>
+    `).join("");
+
+    gal.querySelectorAll(".img-card").forEach((card) => {
+      const name = card.dataset.name;
+      card.querySelector(".btn-img-insert").addEventListener("click", () => openInsertImageModal("editor", name));
+      card.querySelector(".btn-img-delete").addEventListener("click", async () => {
+        if (!confirm(`¿Eliminar la imagen "${name}" de 02_manuscrito/imagenes/?`)) return;
+        try {
+          await api(`/api/libros/${state.slug}/imagenes/${encodeURIComponent(name)}`, { method: "DELETE" });
+          showToast(`Imagen eliminada: ${name}`);
+          await loadMaquetacion();
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      });
+    });
+  }
+
+  async function loadMaquetacion() {
+    const data = await api(`/api/libros/${state.slug}/imagenes`);
+    renderImgGallery(data.imagenes);
     $("main-typ-editor").value = data.main_typ || "";
     $("btn-save-typ").disabled = true;
+    $("typ-stale-banner").classList.toggle("hidden", !data.manuscrito_mas_reciente);
   }
+
+  $("btn-sync-from-md").addEventListener("click", async () => {
+    if (!state.slug) return;
+    if (!confirm("Se regenerará main.typ con el texto actual de manuscrito.md y tu ficha técnica. Se guardará una copia de seguridad en main.typ.bak. ¿Continuar?")) return;
+    try {
+      const res = await api(`/api/libros/${state.slug}/regenerar-typ`, { method: "POST" });
+      $("main-typ-editor").value = res.main_typ || "";
+      $("btn-save-typ").disabled = true;
+      $("typ-stale-banner").classList.add("hidden");
+      showToast("main.typ sincronizado desde manuscrito.md (backup en main.typ.bak)");
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  $("quick-typ-bar").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-ins]");
+    if (!btn) return;
+    const ta = $("main-typ-editor");
+    const snippet = btn.dataset.ins.replace(/\\n/g, "\n");
+    const pos = ta.selectionStart ?? ta.value.length;
+    const end = ta.selectionEnd ?? pos;
+    ta.value = ta.value.slice(0, pos) + snippet + ta.value.slice(end);
+    ta.selectionStart = ta.selectionEnd = pos + snippet.length;
+    ta.focus();
+    $("btn-save-typ").disabled = false;
+  });
+
+  // Subida en Fase 03 (input + drag&drop)
+  $("img-upload-input").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      await uploadImageFile(file);
+      const data = await api(`/api/libros/${state.slug}/imagenes`);
+      renderImgGallery(data.imagenes);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+  const imgDz = $("img-dropzone");
+  imgDz.addEventListener("dragover", (e) => { e.preventDefault(); imgDz.classList.add("dragover"); });
+  imgDz.addEventListener("dragleave", () => imgDz.classList.remove("dragover"));
+  imgDz.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    imgDz.classList.remove("dragover");
+    const file = e.dataTransfer.files[0];
+    if (!file) return;
+    try {
+      await uploadImageFile(file);
+      const data = await api(`/api/libros/${state.slug}/imagenes`);
+      renderImgGallery(data.imagenes);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  // Pegado de imágenes desde portapapeles (Ctrl+V) en Maquetación o con el modal abierto
+  document.addEventListener("paste", async (e) => {
+    const modalOpen = !$("modal-insert-image").classList.contains("hidden");
+    if (!modalOpen && state.phase !== "maquetacion") return;
+    const items = e.clipboardData?.items || [];
+    for (const item of items) {
+      if (item.type && item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (!file) continue;
+        e.preventDefault();
+        try {
+          const uploaded = await uploadImageFile(file);
+          if (uploaded) {
+            const data = await api(`/api/libros/${state.slug}/imagenes`);
+            renderImgGallery(data.imagenes);
+            if (modalOpen) {
+              populateInsertImageSelect(uploaded.nombre);
+            }
+          }
+        } catch (err) {
+          showToast(err.message, true);
+        }
+        break;
+      }
+    }
+  });
+
+  function populateInsertImageSelect(selectName = "") {
+    const sel = $("ins-img-select");
+    if (!state.imagenes.length) {
+      sel.innerHTML = `<option value="">— Sube una imagen abajo —</option>`;
+      insModal.selectedName = "";
+      updateInsertPreview();
+      return;
+    }
+    sel.innerHTML = state.imagenes.map((im) => `<option value="${escapeHtml(im.nombre)}">${escapeHtml(im.nombre)}</option>`).join("");
+    insModal.selectedName = selectName && state.imagenes.some((i) => i.nombre === selectName)
+      ? selectName
+      : state.imagenes[0].nombre;
+    sel.value = insModal.selectedName;
+    updateInsertPreview();
+  }
+
+  function updateInsertPreview() {
+    const im = state.imagenes.find((i) => i.nombre === insModal.selectedName);
+    const row = $("ins-img-preview-row");
+    if (!im) {
+      row.classList.add("hidden");
+      return;
+    }
+    row.classList.remove("hidden");
+    $("ins-img-thumb").src = im.url;
+    $("ins-img-name").textContent = im.nombre;
+    const dims = im.ancho_px ? `${im.ancho_px} × ${im.alto_px} px` : "SVG/n.d.";
+    const dpiTxt = im.apta_300dpi === null ? "" : (im.apta_300dpi ? " · Apta 300 dpi" : " · Revisar resolución");
+    $("ins-img-meta").textContent = `${dims} · ${(im.bytes / 1024).toFixed(1)} KB${dpiTxt}`;
+  }
+
+  async function openInsertImageModal(context, preselectedName = "") {
+    insModal.context = context;
+    insModal.pageNum = state.pdfPage || 1;
+    $("ins-caption").value = "";
+    $("ins-status").textContent = "";
+    $("ins-sync-epub").checked = true;
+    $("ins-full-bleed").checked = false;
+    $("ins-bleed-row").classList.toggle("hidden", insModal.modo !== "lamina");
+
+    const imgData = await api(`/api/libros/${state.slug}/imagenes`);
+    state.imagenes = imgData.imagenes || [];
+    populateInsertImageSelect(preselectedName);
+
+    const isGal = context === "galeradas";
+    $("modal-img-kicker").textContent = isGal ? `Galeradas · Página ${insModal.pageNum}` : "Maquetación · En cursor";
+    $("modal-img-title").textContent = isGal ? "Insertar imagen en la maquetación" : "Insertar en posición del cursor";
+    $("ins-position-wrap").classList.toggle("hidden", !isGal);
+    $("ins-epub-wrap").classList.toggle("hidden", !isGal);
+    $("btn-ins-submit").textContent = isGal ? "Insertar y compilar" : "Insertar en cursor";
+    $("ins-pos-before-lbl").textContent = `Inicio de pág. ${insModal.pageNum}`;
+    $("ins-pos-after-lbl").textContent = `Final de pág. ${insModal.pageNum}`;
+
+    if (isGal) {
+      const secData = await api(`/api/libros/${state.slug}/secciones`);
+      state.secciones = secData.secciones || [];
+      const secSel = $("ins-section-select");
+      secSel.innerHTML = state.secciones.length
+        ? state.secciones.map((s) => `<option value="${s.linea}">${s.nivel === 2 ? "↳ " : ""}${escapeHtml(s.titulo)} (línea ${s.linea})</option>`).join("")
+        : `<option value="">No se detectaron capítulos en main.typ</option>`;
+      // Reset posición a despues_pagina
+      insModal.posicion = "despues_pagina";
+      $("ins-pos-grid").querySelectorAll(".preset-card").forEach((b) => b.classList.toggle("selected", b.dataset.pos === insModal.posicion));
+      $("ins-section-row").classList.add("hidden");
+    }
+
+    $("modal-insert-image").classList.remove("hidden");
+  }
+
+  $("ins-img-select").addEventListener("change", (e) => {
+    insModal.selectedName = e.target.value;
+    updateInsertPreview();
+  });
+
+  $("ins-img-file").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const uploaded = await uploadImageFile(file);
+      const data = await api(`/api/libros/${state.slug}/imagenes`);
+      state.imagenes = data.imagenes || [];
+      populateInsertImageSelect(uploaded.nombre);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  const insDrop = $("ins-img-drop");
+  insDrop.addEventListener("dragover", (e) => { e.preventDefault(); insDrop.classList.add("dragover"); });
+  insDrop.addEventListener("dragleave", () => insDrop.classList.remove("dragover"));
+  insDrop.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    insDrop.classList.remove("dragover");
+    const file = e.dataTransfer.files[0];
+    if (!file) return;
+    try {
+      const uploaded = await uploadImageFile(file);
+      const data = await api(`/api/libros/${state.slug}/imagenes`);
+      state.imagenes = data.imagenes || [];
+      populateInsertImageSelect(uploaded.nombre);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  $("ins-pos-grid").addEventListener("click", (e) => {
+    const btn = e.target.closest(".preset-card");
+    if (!btn) return;
+    insModal.posicion = btn.dataset.pos;
+    $("ins-pos-grid").querySelectorAll(".preset-card").forEach((b) => b.classList.toggle("selected", b === btn));
+    $("ins-section-row").classList.toggle("hidden", insModal.posicion !== "tras_seccion");
+  });
+
+  $("ins-mode-grid").addEventListener("click", (e) => {
+    const btn = e.target.closest(".preset-card");
+    if (!btn) return;
+    insModal.modo = btn.dataset.mode;
+    $("ins-mode-grid").querySelectorAll(".preset-card").forEach((b) => b.classList.toggle("selected", b === btn));
+    $("ins-width-row").classList.toggle("hidden", insModal.modo !== "bloque");
+    $("ins-bleed-row").classList.toggle("hidden", insModal.modo !== "lamina");
+  });
+
+  $("ins-width-group").addEventListener("click", (e) => {
+    const btn = e.target.closest(".seg-btn");
+    if (!btn) return;
+    insModal.ancho = btn.dataset.w;
+    $("ins-width-group").querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+  });
+
+  $("btn-ins-cancel").addEventListener("click", () => $("modal-insert-image").classList.add("hidden"));
+
+  async function extractPdfPageText(pageNum) {
+    if (!state.pdfDoc) return "";
+    try {
+      const page = await state.pdfDoc.getPage(pageNum);
+      const content = await page.getTextContent();
+      return content.items.map((it) => it.str || "").join(" ").replace(/\s+/g, " ").trim();
+    } catch {
+      return "";
+    }
+  }
+
+  $("btn-ins-submit").addEventListener("click", async () => {
+    if (!insModal.selectedName) {
+      showToast("Selecciona o sube una imagen primero", true);
+      return;
+    }
+    const pie = $("ins-caption").value.trim();
+    const sangre = insModal.modo === "lamina" && $("ins-full-bleed").checked;
+
+    if (insModal.context === "editor") {
+      const ta = $("main-typ-editor");
+      const src = `/libros/${state.slug}/02_manuscrito/imagenes/${insModal.selectedName}`;
+      const pieEsc = pie.replace(/\\/g, "\\\\").replace(/\[/g, "\\[").replace(/\]/g, "\\]");
+      let snippet = "";
+      if (insModal.modo === "bloque") {
+        snippet = pie
+          ? `#ilustracion("${src}", ancho: ${insModal.ancho}, pie: [${pieEsc}])`
+          : `#ilustracion("${src}", ancho: ${insModal.ancho})`;
+      } else if (sangre) {
+        snippet = `#lamina("${src}", sangre: true)`;
+      } else {
+        snippet = pie ? `#lamina("${src}", pie: [${pieEsc}])` : `#lamina("${src}")`;
+      }
+      let val = ta.value;
+      const pos = ta.selectionStart ?? val.length;
+      const end = ta.selectionEnd ?? pos;
+      let nextVal = val.slice(0, pos) + `\n\n${snippet}\n\n` + val.slice(end);
+      if (insModal.modo === "bloque") {
+        nextVal = nextVal.replace(/(#import\s+"[^"]*novela\.typ"\s*:\s*)([^\n]+)/, (m, pre, list) => {
+          const items = list.split(",").map((s) => s.trim()).filter(Boolean);
+          if (!items.includes("ilustracion")) items.push("ilustracion");
+          return pre + items.join(", ");
+        });
+      }
+      ta.value = nextVal;
+      $("btn-save-typ").disabled = false;
+      $("modal-insert-image").classList.add("hidden");
+      ta.focus();
+      showToast("Código insertado en main.typ — pulsa «Guardar cambios» y compila");
+      return;
+    }
+
+    // Modo Galeradas: localizar en main.typ, insertar y recompilar
+    const btn = $("btn-ins-submit");
+    btn.disabled = true;
+    btn.textContent = "Insertando y compilando...";
+    $("ins-status").textContent = "Localizando página y recompilando PDF/EPUB...";
+    try {
+      const anchor = insModal.posicion === "tras_seccion" ? "" : await extractPdfPageText(insModal.pageNum);
+      const secVal = $("ins-section-select").value;
+      const res = await fetch(`/api/libros/${state.slug}/imagenes/insertar`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nombre: insModal.selectedName,
+          modo: insModal.modo,
+          ancho: insModal.ancho,
+          pie,
+          sangre,
+          posicion: insModal.posicion,
+          ancla_texto: anchor,
+          linea_seccion: secVal ? Number(secVal) : null,
+          sincronizar_epub: $("ins-sync-epub").checked,
+          recompilar: true,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (data.needs_section) {
+          insModal.posicion = "tras_seccion";
+          $("ins-pos-grid").querySelectorAll(".preset-card").forEach((b) => b.classList.toggle("selected", b.dataset.pos === "tras_seccion"));
+          $("ins-section-row").classList.remove("hidden");
+          $("ins-status").textContent = data.error;
+        } else {
+          throw new Error(data.error || `Error ${res.status}`);
+        }
+        return;
+      }
+      $("modal-insert-image").classList.add("hidden");
+      showToast(`Imagen insertada (línea ${data.linea})${data.epub_sincronizado ? " + EPUB" : ""} y compilada`);
+      await loadBooks(state.slug);
+    } catch (err) {
+      $("ins-status").textContent = err.message;
+      showToast(err.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Insertar y compilar";
+    }
+  });
+
+  $("btn-galeradas-insert-img").addEventListener("click", () => openInsertImageModal("galeradas"));
 
   $("main-typ-editor").addEventListener("input", () => {
     $("btn-save-typ").disabled = !$("main-typ-editor").value.trim();
@@ -717,8 +1225,7 @@
     $("pdf-empty").classList.add("hidden");
     if (window.pdfjsLib) {
       try {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-          "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = "/ui/vendor/pdf.worker.min.js";
         state.pdfDoc = await window.pdfjsLib.getDocument(url).promise;
         state.pdfPage = Math.min(state.pdfPage, state.pdfDoc.numPages);
         $("pdf-fallback").classList.add("hidden");
@@ -889,7 +1396,6 @@
       const ok = res.pdf_ok || res.epub_ok;
       showToast(ok ? `Listo: ${res.logs.join(" · ")}` : res.logs.join(" · "), !ok);
       await loadBooks(state.slug);
-      if (state.phase === "galeradas") await loadGaleradas();
       if (inlineBtn) {
         inlineBtn.disabled = false;
         inlineBtn.textContent = ok ? "PDF y EPUB compilados ✓" : "Compilar PDF + EPUB";
@@ -1056,6 +1562,177 @@
     }
   });
 
+  // ---- Panel: Archivos y configuración + Abrir carpetas ----
+  async function openLocalFolder(ruta) {
+    try {
+      await api("/api/abrir-carpeta", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ruta }),
+      });
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  async function openBookSubfolder(rel) {
+    if (!state.slug) return;
+    try {
+      const info = await api(`/api/rutas?slug=${encodeURIComponent(state.slug)}`);
+      const folder = info.libro?.carpetas?.find((c) => c.clave === rel);
+      if (folder) await openLocalFolder(folder.ruta);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  $("btn-open-orig-folder").addEventListener("click", () => openBookSubfolder("01_original"));
+  $("btn-open-img-folder").addEventListener("click", () => openBookSubfolder("02_manuscrito/imagenes"));
+  $("btn-open-out-folder").addEventListener("click", () => openBookSubfolder("05_salida"));
+
+  function renderPathRow(title, desc, pathStr, openTarget = pathStr) {
+    return `
+      <div class="file-path-row">
+        <div>
+          <div class="file-path-title">${escapeHtml(title)}</div>
+          <div class="file-path-desc">${escapeHtml(desc)}</div>
+          <div class="file-path-code">${escapeHtml(pathStr)}</div>
+        </div>
+        <div class="file-path-actions">
+          <button type="button" class="btn btn-outline btn-sm btn-copy-path" data-path="${escapeHtml(pathStr)}">Copiar</button>
+          <button type="button" class="btn btn-ink btn-sm btn-open-path" data-path="${escapeHtml(openTarget)}">Abrir</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function wirePathButtons(container) {
+    container.querySelectorAll(".btn-copy-path").forEach((b) => {
+      b.addEventListener("click", async () => {
+        await navigator.clipboard.writeText(b.dataset.path).catch(() => {});
+        showToast("Ruta copiada al portapapeles");
+      });
+    });
+    container.querySelectorAll(".btn-open-path").forEach((b) => {
+      b.addEventListener("click", () => openLocalFolder(b.dataset.path));
+    });
+  }
+
+  $("btn-open-files").addEventListener("click", async () => {
+    toggleRail(false);
+    $("files-update-status").textContent = "";
+    try {
+      const q = state.slug ? `?slug=${encodeURIComponent(state.slug)}` : "";
+      const info = await api(`/api/rutas${q}`);
+      const gen = $("files-general-list");
+      gen.innerHTML = [
+        renderPathRow("Biblioteca de libros", `Versión v${info.version} (${info.modo}) · Carpeta principal de tus libros`, info.libros_dir),
+        renderPathRow("Configuración de IA y app", `Modo actual: ${AI_LABELS[state.aiConfig.provider] || "Copiar prompt"}`, info.config_path, info.data_dir),
+        renderPathRow("Registro técnico (log)", "Útil si necesitas diagnosticar algún error", info.log_path, info.data_dir),
+      ].join("");
+      wirePathButtons(gen);
+      $("custom-data-dir-input").value = info.data_dir || "";
+
+      const bookSec = $("files-book-section");
+      if (info.libro) {
+        bookSec.classList.remove("hidden");
+        $("files-book-heading").textContent = `Libro activo · ${info.libro.slug}`;
+        $("btn-open-book-root").onclick = () => openLocalFolder(info.libro.ruta);
+        const blist = $("files-book-list");
+        blist.innerHTML = info.libro.carpetas
+          .map((c) => renderPathRow(`${c.titulo} (${c.archivos} archivos)`, c.descripcion, c.ruta))
+          .join("");
+        wirePathButtons(blist);
+      } else {
+        bookSec.classList.add("hidden");
+      }
+      $("modal-files").classList.remove("hidden");
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  $("btn-files-close").addEventListener("click", () => $("modal-files").classList.add("hidden"));
+
+  $("btn-save-data-dir").addEventListener("click", async () => {
+    const val = $("custom-data-dir-input").value.trim();
+    if (!val) return;
+    try {
+      const res = await api("/api/data-dir", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ data_dir: val }),
+      });
+      showToast(`Biblioteca cambiada a ${res.data_dir}`);
+      $("modal-files").classList.add("hidden");
+      await loadBooks();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  $("btn-reset-data-dir").addEventListener("click", async () => {
+    try {
+      const res = await api("/api/data-dir", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ data_dir: "" }),
+      });
+      showToast(`Biblioteca restaurada a ${res.data_dir}`);
+      $("modal-files").classList.add("hidden");
+      await loadBooks();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  $("btn-check-updates-manual").addEventListener("click", async () => {
+    const el = $("files-update-status");
+    el.textContent = "Comprobando última versión en GitHub...";
+    try {
+      const info = await api("/api/update/check");
+      if (info.disponible) {
+        const notes = info.notas ? ` — ${info.notas.split("\n")[0]}` : "";
+        el.textContent = `Nueva versión disponible: v${info.ultima} (tienes v${info.actual})${notes}`;
+        checkUpdates();
+      } else {
+        el.textContent = `Ya tienes la última versión instalada (v${info.actual} · repo ${info.repo}).`;
+      }
+    } catch (err) {
+      el.textContent = `No se pudo comprobar: ${err.message}`;
+    }
+  });
+
+  // Comprobación silenciosa de actualizaciones
+  async function checkUpdates() {
+    try {
+      const info = await api("/api/update/check");
+      if (info && info.disponible && info.asset_url) {
+        const btn = $("btn-update-app");
+        btn.textContent = `Actualizar a v${info.ultima}`;
+        btn.classList.remove("hidden");
+        btn.onclick = async () => {
+          btn.disabled = true;
+          btn.textContent = "Descargando actualización...";
+          try {
+            const res = await api("/api/update/install", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ asset_url: info.asset_url, asset_name: info.asset_name }),
+            });
+            showToast(res.mensaje || "Actualización descargada");
+            btn.textContent = "Descargada ✓";
+          } catch (err) {
+            showToast(err.message, true);
+            btn.disabled = false;
+            btn.textContent = `Actualizar a v${info.ultima}`;
+          }
+        };
+      }
+    } catch {}
+  }
+
   loadAiConfig();
+  checkUpdates();
   loadBooks().catch((err) => showToast(err.message, true));
 })();
