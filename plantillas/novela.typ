@@ -1,4 +1,7 @@
 // Plantilla base Typst para novela con mapas e ilustraciones (KDP e imprenta)
+// Retrocompatible: todos los parámetros nuevos tienen valor por defecto.
+
+#let _escena-state = state("maquetador-escena", "* * *")
 
 #let novela(
   titulo: "Título",
@@ -19,6 +22,9 @@
   interlineado: 1.35em,
   sangria: 1.2em,
   estilo-capitulo: "clasico",
+  separador-escena: "* * *",
+  estilo-cabecera: "clasica",
+  capitular: false,
   mostrar-creditos: true,
   dedicatoria: "",
   epigrafe: "",
@@ -26,6 +32,8 @@
   biografia-autor: "",
   body,
 ) = {
+  _escena-state.update(separador-escena)
+
   set document(title: titulo, author: autor)
   set text(
     font: fuente-cuerpo,
@@ -45,6 +53,7 @@
       bottom: margen-inferior + sangrado,
     ),
     header: context {
+      if estilo-cabecera != "clasica" { return }
       let p = counter(page).get().first()
       let headings = query(heading.where(level: 1)).filter(h => h.location().page() == here().page())
       if p > 1 and headings.len() == 0 {
@@ -57,15 +66,25 @@
       }
     },
     footer: context {
+      if estilo-cabecera == "ninguna" { return }
       let p = counter(page).get().first()
       let headings = query(heading.where(level: 1)).filter(h => h.location().page() == here().page())
       if p > 0 and headings.len() == 0 {
         set text(size: 9pt, fill: luma(80))
-        align(center)[#counter(page).display()]
+        if estilo-cabecera == "minimalista" {
+          if calc.even(p) {
+            align(left)[#counter(page).display()]
+          } else {
+            align(right)[#counter(page).display()]
+          }
+        } else {
+          align(center)[#counter(page).display()]
+        }
       }
     },
   )
 
+  // En Typst, first-line-indent sin all: true no sangra el 1er párrafo tras títulos ni bloques (#escena)
   set par(
     justify: true,
     leading: interlineado,
@@ -98,6 +117,11 @@
         #text(size: 18pt, weight: "semibold")[#it.body]
       ]
       v(1.8cm)
+    }
+    if capitular {
+      // Pequeño ornamento de apertura de capítulo cuando el modo capitular/destacado está activo
+      align(center)[#text(size: 8.5pt, tracking: 0.25em, fill: luma(130))[• • •]]
+      v(0.5cm)
     }
   }
 
@@ -209,5 +233,14 @@
   v(0.7em)
 }
 
-// Helper para separador de escenas
-#let escena = align(center)[#v(0.8em)#text(size: 11pt)[\* \* \*]#v(0.8em)]
+// Helper para separador de escenas (lee el separador elegido en la ficha técnica)
+#let escena = block(width: 100%, above: 1em, below: 1em)[
+  #context {
+    let sep = _escena-state.get()
+    if sep == "linea" {
+      align(center)[#line(length: 2.6cm, stroke: 0.5pt + luma(140))]
+    } else {
+      align(center)[#text(size: 11pt, tracking: 0.15em)[#sep]]
+    }
+  }
+]
