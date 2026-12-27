@@ -4,11 +4,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Maquetia — Tu taller de libros</title>
-  <link rel="icon" type="image/svg+xml" href="/ui/favicon.svg" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/ui/styles.css" />
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="mobile-header">
@@ -568,9 +568,11 @@
                   <button id="btn-mode-double" class="seg-btn active">Doble</button>
                 </div>
                 <button id="btn-galeradas-insert-img" class="btn btn-ink btn-sm" title="Subir e insertar una imagen en la página actual">+ Imagen</button>
-                <button id="btn-compile-galeradas" class="btn btn-vermilion btn-sm">Actualizar PDF y EPUB</button>
+                <button id="btn-compile-galeradas" class="btn btn-vermilion btn-sm" title="Ctrl+G">Actualizar PDF y EPUB</button>
+                <button id="btn-export-pdf" class="btn btn-outline btn-sm hidden" title="Guardar una copia del PDF donde quieras">Exportar PDF…</button>
+                <button id="btn-export-epub" class="btn btn-outline btn-sm hidden" title="Guardar una copia del EPUB donde quieras">Exportar EPUB…</button>
+                <button id="btn-open-pdf-ext" class="btn btn-outline btn-sm hidden" title="Abrir PDF en tu visor predeterminado">Abrir PDF</button>
                 <button id="btn-open-out-folder" class="btn btn-outline btn-sm" title="Abrir carpeta con el PDF y EPUB generados">Abrir carpeta</button>
-                <a id="link-epub" class="btn btn-outline btn-sm hidden" download>Descargar EPUB</a>
               </div>
             </div>
 
@@ -826,10 +828,11 @@
 
       <details class="guide-details" style="margin-top:12px">
         <summary class="mono-label">Cambiar carpeta de biblioteca (Google Drive / OneDrive / otra ruta)</summary>
-        <p class="body-muted" style="font-size:12px;margin:6px 0 8px">Si quieres guardar tus libros dentro de tu carpeta sincronizada de Google Drive o OneDrive, pega aquí la ruta completa.</p>
+        <p class="body-muted" style="font-size:12px;margin:6px 0 8px">Elige cualquier carpeta de tu ordenador (por ejemplo tu carpeta sincronizada de Google Drive o OneDrive).</p>
         <div class="drive-row" style="margin-top:0">
-          <input id="custom-data-dir-input" type="text" placeholder="Ej. C:\Users\Sandra\Google Drive\MaquetadorEditorial" />
-          <button type="button" id="btn-save-data-dir" class="btn btn-ink btn-sm">Cambiar</button>
+          <input id="custom-data-dir-input" type="text" placeholder="Carpeta de biblioteca..." />
+          <button type="button" id="btn-pick-data-dir" class="btn btn-outline btn-sm">Elegir…</button>
+          <button type="button" id="btn-save-data-dir" class="btn btn-ink btn-sm">Aplicar</button>
           <button type="button" id="btn-reset-data-dir" class="btn btn-outline btn-sm">Por defecto</button>
         </div>
       </details>
@@ -884,7 +887,7 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <!-- PDF.js local (100% offline) -->
-  <script src="/ui/vendor/pdf.min.js" defer></script>
-  <script src="/ui/app.js" defer></script>
+  <script src="vendor/pdf.min.js" defer></script>
+  <script src="app.js" defer></script>
 </body>
 </html>

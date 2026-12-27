@@ -26,11 +26,122 @@
     el._t = setTimeout(() => el.classList.add("hidden"), 3400);
   }
 
+  const isTauri = () => Boolean(window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke);
+  const tauriInvoke = (cmd, args = {}) => window.__TAURI__.core.invoke(cmd, args);
+
+  function arrayBufferToBase64(buf) {
+    const bytes = new Uint8Array(buf);
+    let binary = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+
+  function base64ToUint8Array(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  const imageBlobCache = new Map();
+  async function resolveImageUrl(slug, nombre) {
+    if (!isTauri()) return `/api/libros/${slug}/imagen/${encodeURIComponent(nombre)}?t=${Date.now()}`;
+    const key = `${slug}/${nombre}`;
+    try {
+      const b64 = await tauriInvoke("read_book_binary", { slug, kind: "imagen", name: nombre });
+      const ext = (nombre.split(".").pop() || "png").toLowerCase();
+      const mime = ext === "svg" ? "image/svg+xml" : (ext === "jpg" || ext === "jpeg" ? "image/jpeg" : (ext === "webp" ? "image/webp" : "image/png"));
+      const blob = new Blob([base64ToUint8Array(b64)], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const prev = imageBlobCache.get(key);
+      if (prev) URL.revokeObjectURL(prev);
+      imageBlobCache.set(key, url);
+      return url;
+    } catch {
+      return "";
+    }
+  }
+
   async function api(url, opts = {}) {
+    if (isTauri()) {
+      return tauriApiRouter(url, opts);
+    }
     const res = await fetch(url, opts);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
     return data;
+  }
+
+  async function tauriApiRouter(url, opts = {}) {
+    const method = (opts.method || "GET").toUpperCase();
+    const u = new URL(url, "http://localhost");
+    const path = u.pathname;
+    const parts = path.split("/").filter(Boolean);
+    const jsonBody = () => (typeof opts.body === "string" ? JSON.parse(opts.body) : {});
+
+    if (path === "/api/config" && method === "GET") return tauriInvoke("get_config");
+    if (path === "/api/config" && method === "PUT") return tauriInvoke("save_config", { payload: jsonBody() });
+    if (path === "/api/config/models" && method === "GET") return tauriInvoke("detect_gemini_models");
+    if (path === "/api/config/test" && method === "POST") return tauriInvoke("test_ai_config");
+    if (path === "/api/libros" && method === "GET") return tauriInvoke("list_books_cmd");
+    if (path === "/api/libros" && method === "POST") {
+      const b = jsonBody();
+      return tauriInvoke("create_book_cmd", { titulo: b.titulo || "", slug: b.slug || null });
+    }
+    if (path === "/api/rutas" && method === "GET") {
+      return tauriInvoke("get_rutas_cmd", { slug: u.searchParams.get("slug") || null });
+    }
+    if (path === "/api/data-dir" && method === "PUT") {
+      return tauriInvoke("set_data_dir_cmd", { dataDir: jsonBody().data_dir || "" });
+    }
+    if (path === "/api/abrir-carpeta" && method === "POST") {
+      return tauriInvoke("open_local_folder_cmd", { ruta: jsonBody().ruta || "" });
+    }
+
+    if (parts[0] === "api" && parts[1] === "libros" && parts.length >= 4) {
+      const slug = decodeURIComponent(parts[2]);
+      const sub = parts[3];
+      if (sub === "ficha" && method === "GET") return tauriInvoke("get_ficha", { slug });
+      if (sub === "ficha" && method === "PUT") return tauriInvoke("save_ficha", { slug, ficha: jsonBody().ficha || {} });
+      if (sub === "ingesta" && method === "GET") return tauriInvoke("get_ingesta", { slug });
+      if (sub === "subir-docx" && method === "POST") {
+        const filename = u.searchParams.get("filename") || "manuscrito.docx";
+        return tauriInvoke("upload_docx", { slug, filename, dataB64: arrayBufferToBase64(opts.body) });
+      }
+      if (sub === "importar" && method === "POST") return tauriInvoke("import_docx_cmd", { slug });
+      if (sub === "importar-gdocs" && method === "POST") return tauriInvoke("import_gdocs_cmd", { slug, url: jsonBody().url || "" });
+      if (sub === "revisiones" && parts.length === 4 && method === "GET") return tauriInvoke("get_revisiones_cmd", { slug });
+      if (sub === "revisiones" && parts.length === 4 && method === "PUT") return tauriInvoke("save_revisiones_cmd", { slug, aprobados: jsonBody().aprobados || {} });
+      if (sub === "revisiones" && parts[4] === "aplicar" && method === "POST") return tauriInvoke("aplicar_revisiones_cmd", { slug });
+      if (sub === "revisiones" && parts[5] === "generar" && method === "POST") return tauriInvoke("generar_revision_cmd", { slug, tipo: parts[4] });
+      if (sub === "imagenes" && parts.length === 4 && method === "GET") return tauriInvoke("get_imagenes_cmd", { slug });
+      if (sub === "imagenes" && parts[4] === "subir" && method === "POST") {
+        const filename = u.searchParams.get("filename") || "imagen.png";
+        return tauriInvoke("upload_image_cmd", { slug, filename, dataB64: arrayBufferToBase64(opts.body) });
+      }
+      if (sub === "imagenes" && parts[4] === "insertar" && method === "POST") {
+        return tauriInvoke("insert_image_cmd", { slug, payload: jsonBody() });
+      }
+      if (sub === "imagenes" && parts.length === 5 && method === "DELETE") {
+        return tauriInvoke("delete_image_cmd", { slug, nombre: decodeURIComponent(parts[4]) });
+      }
+      if (sub === "portada" && method === "POST") {
+        const filename = u.searchParams.get("filename") || "portada.jpg";
+        return tauriInvoke("upload_portada_cmd", { slug, filename, dataB64: arrayBufferToBase64(opts.body) });
+      }
+      if (sub === "main-typ" && method === "PUT") return tauriInvoke("save_main_typ_cmd", { slug, contenido: jsonBody().contenido || "" });
+      if (sub === "regenerar-typ" && method === "POST") return tauriInvoke("regenerar_typ_cmd", { slug });
+      if (sub === "compilar" && method === "POST") return tauriInvoke("compile_book_cmd", { slug });
+      if (sub === "secciones" && method === "GET") return tauriInvoke("get_secciones_cmd", { slug });
+      if (sub === "galeradas" && method === "GET") return tauriInvoke("get_galeradas_cmd", { slug });
+      if (sub === "galeradas" && method === "PUT") return tauriInvoke("save_galeradas_cmd", { slug, notas: jsonBody().notas || [] });
+      if (sub === "preflight" && method === "GET") return tauriInvoke("get_preflight_cmd", { slug });
+      if (sub === "changelog" && method === "GET") return tauriInvoke("get_changelog_cmd", { slug });
+    }
+    throw new Error(`Comando no soportado: ${method} ${path}`);
   }
 
   // Mobile drawer
@@ -235,8 +346,8 @@
     if (ficha.portada) {
       $("f-portada-preview").classList.remove("hidden");
       $("f-portada-empty").classList.add("hidden");
-      $("f-portada-img").src = `/api/libros/${state.slug}/imagen/${encodeURIComponent(ficha.portada)}?t=${Date.now()}`;
       $("f-portada-name").textContent = ficha.portada;
+      resolveImageUrl(state.slug, ficha.portada).then((u) => { if (u) $("f-portada-img").src = u; });
     } else {
       $("f-portada-preview").classList.add("hidden");
       $("f-portada-empty").classList.remove("hidden");
@@ -312,8 +423,8 @@
       state.ficha.portada = res.portada;
       $("f-portada-preview").classList.remove("hidden");
       $("f-portada-empty").classList.add("hidden");
-      $("f-portada-img").src = `${res.url}?t=${Date.now()}`;
       $("f-portada-name").textContent = res.portada;
+      resolveImageUrl(state.slug, res.portada).then((u) => { if (u) $("f-portada-img").src = u; });
       showToast(`Portada EPUB guardada: ${res.portada}`);
     } catch (err) {
       showToast(err.message, true);
@@ -587,20 +698,19 @@
     $("drive-help-box").classList.add("hidden");
     $("drive-status").textContent = "Descargando desde Google Docs e importando tu novela...";
     try {
-      const res = await fetch(`/api/libros/${state.slug}/importar-gdocs`, {
+      const data = await api(`/api/libros/${state.slug}/importar-gdocs`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      if (data && data.ok === false) {
         if (data.needs_permission) {
           $("drive-status").textContent = data.error || "El documento es privado.";
           $("drive-open-link").href = data.doc_url || url;
           $("drive-help-box").classList.remove("hidden");
           return;
         }
-        throw new Error(data.error || `Error ${res.status}`);
+        throw new Error(data.error || "No se pudo importar desde Google Docs.");
       }
       $("drive-status").textContent = `Importado ${data.filename}: ${data.capitulos} capítulos, ${data.imagenes.length} imágenes.`;
       showToast(`Traído de Google Docs: ${data.capitulos} capítulos`);
@@ -896,7 +1006,7 @@
     }
     gal.innerHTML = state.imagenes.map((im) => `
       <div class="img-card" data-name="${escapeHtml(im.nombre)}">
-        <img src="${im.url}" alt="${escapeHtml(im.nombre)}" />
+        <img data-img-name="${escapeHtml(im.nombre)}" src="" alt="${escapeHtml(im.nombre)}" />
         <div>
           <strong>${escapeHtml(im.nombre)}</strong>
           <div class="mono-meta">${im.ancho_px ? `${im.ancho_px} × ${im.alto_px} px` : "Dimensiones n/d"} · ${(im.bytes / 1024).toFixed(1)} KB</div>
@@ -910,6 +1020,10 @@
         </div>
       </div>
     `).join("");
+
+    gal.querySelectorAll("img[data-img-name]").forEach((imgEl) => {
+      resolveImageUrl(state.slug, imgEl.dataset.imgName).then((u) => { if (u) imgEl.src = u; });
+    });
 
     gal.querySelectorAll(".img-card").forEach((card) => {
       const name = card.dataset.name;
@@ -1002,8 +1116,9 @@
     const book = state.books.find((b) => b.slug === state.slug);
     if (book && book.tiene_pdf && window.pdfjsLib) {
       try {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = "/ui/vendor/pdf.worker.min.js";
-        maqPdfDoc = await window.pdfjsLib.getDocument(`/api/libros/${state.slug}/pdf?t=${Date.now()}`).promise;
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
+        const src = await getPdfSource(state.slug);
+        maqPdfDoc = await window.pdfjsLib.getDocument(src).promise;
         $("mprev-empty").classList.add("hidden");
         $("mprev-canvas").classList.remove("hidden");
         await renderMaqPreviewPage();
@@ -1128,7 +1243,8 @@
       return;
     }
     row.classList.remove("hidden");
-    $("ins-img-thumb").src = im.url;
+    $("ins-img-thumb").src = "";
+    resolveImageUrl(state.slug, im.nombre).then((u) => { if (u) $("ins-img-thumb").src = u; });
     $("ins-img-name").textContent = im.nombre;
     const dims = im.ancho_px ? `${im.ancho_px} × ${im.alto_px} px` : "SVG/n.d.";
     const dpiTxt = im.apta_300dpi === null ? "" : (im.apta_300dpi ? " · Apta 300 dpi" : " · Revisar resolución");
@@ -1296,7 +1412,7 @@
     try {
       const anchor = insModal.posicion === "tras_seccion" ? "" : await extractPdfPageText(insModal.pageNum);
       const secVal = $("ins-section-select").value;
-      const res = await fetch(`/api/libros/${state.slug}/imagenes/insertar`, {
+      const data = await api(`/api/libros/${state.slug}/imagenes/insertar`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1312,15 +1428,14 @@
           recompilar: true,
         }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      if (data && data.ok === false) {
         if (data.needs_section) {
           insModal.posicion = "tras_seccion";
           $("ins-pos-grid").querySelectorAll(".preset-card").forEach((b) => b.classList.toggle("selected", b.dataset.pos === "tras_seccion"));
           $("ins-section-row").classList.remove("hidden");
           $("ins-status").textContent = data.error;
         } else {
-          throw new Error(data.error || `Error ${res.status}`);
+          throw new Error(data.error || "No se pudo insertar la imagen.");
         }
         return;
       }
@@ -1420,16 +1535,14 @@
       ? `${fmtLabel(book.formato)} · ${(book.fuente_cuerpo || "EB Garamond").toUpperCase()} ${(book.tamano_cuerpo || "11pt").toUpperCase()}${compInfo}`
       : "—";
 
-    const epubLink = $("link-epub");
-    if (book && book.tiene_epub) {
-      epubLink.href = `/api/libros/${state.slug}/epub`;
-      epubLink.classList.remove("hidden");
-    } else {
-      epubLink.classList.add("hidden");
-    }
+    const hasPdf = Boolean(book && book.tiene_pdf);
+    const hasEpub = Boolean(book && book.tiene_epub);
+    $("btn-export-pdf").classList.toggle("hidden", !hasPdf);
+    $("btn-open-pdf-ext").classList.toggle("hidden", !hasPdf);
+    $("btn-export-epub").classList.toggle("hidden", !hasEpub);
 
-    if (book && book.tiene_pdf) {
-      await loadPdfDocument(`/api/libros/${state.slug}/pdf?t=${Date.now()}`);
+    if (hasPdf) {
+      await loadPdfDocument(state.slug);
     } else {
       state.pdfDoc = null;
       $("pdf-empty").classList.remove("hidden");
@@ -1439,26 +1552,63 @@
     }
   }
 
-  async function loadPdfDocument(url) {
+  async function getPdfSource(slug) {
+    if (isTauri()) {
+      const b64 = await tauriInvoke("read_book_binary", { slug, kind: "pdf", name: null });
+      return { data: base64ToUint8Array(b64) };
+    }
+    return `/api/libros/${slug}/pdf?t=${Date.now()}`;
+  }
+
+  async function loadPdfDocument(slug) {
     $("pdf-empty").classList.add("hidden");
     if (window.pdfjsLib) {
       try {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = "/ui/vendor/pdf.worker.min.js";
-        state.pdfDoc = await window.pdfjsLib.getDocument(url).promise;
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
+        const src = await getPdfSource(slug);
+        state.pdfDoc = await window.pdfjsLib.getDocument(src).promise;
         state.pdfPage = Math.min(state.pdfPage, state.pdfDoc.numPages);
         $("pdf-fallback").classList.add("hidden");
         $("pdf-spread").classList.remove("hidden");
         await renderPdfSpread();
         return;
       } catch (e) {
-        // Fallback to native browser PDF viewer
+        // Fallback
       }
     }
     $("pdf-spread").classList.add("hidden");
-    $("pdf-fallback").src = url;
-    $("pdf-fallback").classList.remove("hidden");
+    if (!isTauri()) {
+      $("pdf-fallback").src = `/api/libros/${slug}/pdf?t=${Date.now()}`;
+      $("pdf-fallback").classList.remove("hidden");
+    }
     $("page-indicator").textContent = "Visor nativo";
   }
+
+  async function exportOutputFile(kind) {
+    if (!state.slug || !isTauri()) return;
+    try {
+      const ext = kind === "pdf" ? "pdf" : "epub";
+      const dest = await window.__TAURI__.dialog.save({
+        defaultPath: `${state.slug}.${ext}`,
+        filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
+      });
+      if (!dest) return;
+      await tauriInvoke("export_book_file_cmd", { slug: state.slug, kind, destPath: dest });
+      showToast(`Guardado ${ext.toUpperCase()} en ${dest}`);
+    } catch (err) {
+      showToast(String(err), true);
+    }
+  }
+  $("btn-export-pdf").addEventListener("click", () => exportOutputFile("pdf"));
+  $("btn-export-epub").addEventListener("click", () => exportOutputFile("epub"));
+  $("btn-open-pdf-ext").addEventListener("click", async () => {
+    if (!state.slug || !isTauri()) return;
+    try {
+      await tauriInvoke("open_output_file_cmd", { slug: state.slug, kind: "pdf" });
+    } catch (err) {
+      showToast(String(err), true);
+    }
+  });
 
   async function renderPdfPage(num, canvas) {
     const page = await state.pdfDoc.getPage(num);
@@ -1913,6 +2063,26 @@
 
   $("btn-files-close").addEventListener("click", () => $("modal-files").classList.add("hidden"));
 
+  $("btn-pick-data-dir").addEventListener("click", async () => {
+    if (!isTauri() || !window.__TAURI__.dialog) {
+      showToast("Pega la ruta manualmente en el campo de texto", true);
+      return;
+    }
+    try {
+      const selected = await window.__TAURI__.dialog.open({
+        directory: true,
+        multiple: false,
+        title: "Elegir carpeta de biblioteca de Maquetia",
+      });
+      if (selected && typeof selected === "string") {
+        $("custom-data-dir-input").value = selected;
+        $("btn-save-data-dir").click();
+      }
+    } catch (err) {
+      showToast(String(err), true);
+    }
+  });
+
   $("btn-save-data-dir").addEventListener("click", async () => {
     const val = $("custom-data-dir-input").value.trim();
     if (!val) return;
@@ -1949,83 +2119,111 @@
     const el = $("files-update-status");
     el.textContent = "Comprobando última versión en GitHub...";
     try {
-      const info = await api("/api/update/check");
-      if (info.disponible) {
-        const notes = info.notas ? ` — ${info.notas.split("\n")[0]}` : "";
-        el.textContent = `Nueva versión disponible: v${info.ultima} (tienes v${info.actual})${notes}`;
-        checkUpdates();
-      } else {
-        el.textContent = `Ya tienes la última versión instalada (v${info.actual} · repo ${info.repo}).`;
+      if (isTauri() && window.__TAURI__.updater) {
+        const update = await window.__TAURI__.updater.check();
+        if (update) {
+          pendingTauriUpdate = update;
+          el.textContent = `Nueva versión disponible: v${update.version}. Pulsa el botón de actualizar en el menú izquierdo.`;
+          showTauriUpdateButton(update);
+        } else {
+          el.textContent = "Ya tienes la última versión de Maquetia instalada.";
+        }
+        return;
       }
+      el.textContent = "Comprobación automática disponible en la app instalada.";
     } catch (err) {
-      el.textContent = `No se pudo comprobar: ${err.message}`;
+      el.textContent = `No se pudo comprobar: ${err.message || err}`;
     }
   });
 
-  // Comprobación silenciosa de actualizaciones + modal con notas y SHA-256
-  let pendingUpdateInfo = null;
+  // Actualizador nativo firmado de Tauri v2
+  let pendingTauriUpdate = null;
+
+  function showTauriUpdateButton(update) {
+    const btn = $("btn-update-app");
+    btn.textContent = `Actualizar a v${update.version}`;
+    btn.classList.remove("hidden");
+    btn.onclick = () => {
+      $("upd-version-line").textContent = `Nueva versión disponible: v${update.version}`;
+      $("upd-notes-box").textContent = update.body || "Mejoras generales y correcciones.";
+      $("upd-status").textContent = "";
+      $("btn-upd-install").disabled = false;
+      $("btn-upd-install").textContent = "Descargar y actualizar";
+      $("modal-update").classList.remove("hidden");
+    };
+  }
 
   $("btn-upd-cancel").addEventListener("click", () => $("modal-update").classList.add("hidden"));
   $("btn-upd-install").addEventListener("click", async () => {
-    if (!pendingUpdateInfo) return;
+    if (!pendingTauriUpdate) return;
     const btn = $("btn-upd-install");
     btn.disabled = true;
-    btn.textContent = "Descargando y verificando...";
-    $("upd-status").textContent = "Creando backup automático y verificando SHA-256...";
+    btn.textContent = "Actualizando...";
+    $("upd-status").textContent = "Creando copia de seguridad automática y descargando actualización firmada...";
     try {
-      const res = await api("/api/update/install", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          asset_url: pendingUpdateInfo.asset_url,
-          asset_name: pendingUpdateInfo.asset_name,
-          sha256_url: pendingUpdateInfo.sha256_url || "",
-        }),
-      });
-      $("upd-status").textContent = res.mensaje || "Actualización lista.";
-      showToast(res.mensaje || "Actualización descargada");
-      btn.textContent = "Descargada ✓";
+      await tauriInvoke("backup_before_update_cmd").catch(() => {});
+      await pendingTauriUpdate.downloadAndInstall();
+      $("upd-status").textContent = "Actualización instalada. Reiniciando Maquetia...";
+      await window.__TAURI__.process.relaunch();
     } catch (err) {
-      $("upd-status").textContent = err.message;
-      showToast(err.message, true);
+      $("upd-status").textContent = String(err.message || err);
+      showToast(String(err.message || err), true);
       btn.disabled = false;
       btn.textContent = "Descargar y actualizar";
     }
   });
 
   async function checkUpdates() {
+    if (!isTauri() || !window.__TAURI__.updater) return;
     try {
-      const info = await api("/api/update/check");
-      if (info && info.disponible && info.asset_url) {
-        pendingUpdateInfo = info;
-        const btn = $("btn-update-app");
-        btn.textContent = `Actualizar a v${info.ultima}`;
-        btn.classList.remove("hidden");
-        btn.onclick = () => {
-          $("upd-version-line").textContent = `Versión actual: v${info.actual} → Nueva versión: v${info.ultima}`;
-          $("upd-notes-box").textContent = info.notas || "Mejoras generales y correcciones.";
-          $("upd-status").textContent = "";
-          $("btn-upd-install").disabled = false;
-          $("btn-upd-install").textContent = "Descargar y actualizar";
-          $("modal-update").classList.remove("hidden");
-        };
+      const update = await window.__TAURI__.updater.check();
+      if (update) {
+        pendingTauriUpdate = update;
+        showTauriUpdateButton(update);
       }
     } catch {}
   }
 
   $("btn-quit-app").addEventListener("click", async () => {
-    try {
-      await fetch("/api/shutdown", { method: "POST" });
-    } catch {}
-    document.body.innerHTML = `
-      <div style="display:grid;place-items:center;height:100vh;padding:24px;text-align:center">
-        <div>
-          <div class="mono-label accent">Maquetia</div>
-          <h1 class="display-lg" style="margin-top:8px">Aplicación cerrada</h1>
-          <p class="body-muted">Ya puedes cerrar esta ventana.</p>
-        </div>
-      </div>`;
+    if (isTauri() && window.__TAURI__.process) {
+      await window.__TAURI__.process.exit(0);
+      return;
+    }
     window.close();
+  });
+
+  // Atajos de teclado nativos de escritorio (Ctrl+S, Ctrl+G, Ctrl+N, Ctrl++ / Ctrl+-)
+  document.addEventListener("keydown", (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (!mod) return;
+    const k = e.key.toLowerCase();
+    if (k === "s") {
+      e.preventDefault();
+      if (state.phase === "ficha" && !$("btn-save-ficha").disabled) $("btn-save-ficha").click();
+      else if (state.phase === "maquetacion" && !$("btn-save-typ").disabled) $("btn-save-typ").click();
+      else if (state.phase === "galeradas" && !$("btn-save-notes").disabled) $("btn-save-notes").click();
+    } else if (k === "g") {
+      e.preventDefault();
+      handleCompile();
+    } else if (k === "n") {
+      e.preventDefault();
+      openNewBookModal();
+    } else if (state.phase === "galeradas" && (k === "+" || k === "=")) {
+      e.preventDefault();
+      $("btn-zoom-in").click();
+    } else if (state.phase === "galeradas" && k === "-") {
+      e.preventDefault();
+      $("btn-zoom-out").click();
+    }
+  });
+
+  // Aviso de cambios sin guardar al cerrar ventana
+  window.addEventListener("beforeunload", (e) => {
+    const typDirty = !$("btn-save-typ").disabled && !$("btn-save-typ").classList.contains("hidden");
+    if (fichaDirty || notesDirty || typDirty) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
   });
 
   loadAiConfig();

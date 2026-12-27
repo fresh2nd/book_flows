@@ -1,0 +1,453 @@
+use crate::books::append_changelog;
+use crate::paths::{create_upgrade_backup, AppPaths, APP_VERSION};
+use regex::Regex;
+use serde_json::{json, Map, Value};
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::Path;
+
+pub fn load_ai_config(paths: &AppPaths) -> Map<String, Value> {
+    let mut map = Map::new();
+    map.insert("provider".into(), json!("gemini"));
+    map.insert("gemini_api_key".into(), json!(""));
+    map.insert("gemini_model".into(), json!("gemini-3.5-flash-lite"));
+    map.insert("claude_api_key".into(), json!(""));
+    map.insert("claude_model".into(), json!("claude-3-5-sonnet-latest"));
+    map.insert("last_seen_version".into(), json!(""));
+
+    if let Ok(txt) = fs::read_to_string(&paths.config_path) {
+        if let Ok(Value::Object(saved)) = serde_json::from_str::<Value>(&txt) {
+            for (k, v) in saved {
+                map.insert(k, v);
+            }
+        }
+    }
+    let prov = map.get("provider").and_then(|v| v.as_str()).unwrap_or("gemini");
+    if prov != "gemini" && prov != "claude" {
+        map.insert("provider".into(), json!("gemini"));
+    }
+    map
+}
+
+pub fn save_ai_config(paths: &AppPaths, payload: &Value) -> Result<Map<String, Value>, String> {
+    let mut cfg = load_ai_config(paths);
+    if let Some(p) = payload["provider"].as_str() {
+        if p == "gemini" || p == "claude" {
+            cfg.insert("provider".into(), json!(p));
+        }
+    }
+    for key in ["gemini_model", "claude_model"] {
+        if let Some(v) = payload[key].as_str() {
+            let trimmed = v.trim();
+            if !trimmed.is_empty() {
+                cfg.insert(key.into(), json!(trimmed));
+            }
+        }
+    }
+    for key in ["gemini_api_key", "claude_api_key"] {
+        if let Some(v) = payload[key].as_str() {
+            let trimmed = v.trim();
+            if trimmed == "__CLEAR__" {
+                cfg.insert(key.into(), json!(""));
+            } else if !trimmed.is_empty() && !trimmed.starts_with('•') {
+                cfg.insert(key.into(), json!(trimmed));
+            }
+        }
+    }
+    if let Some(parent) = paths.config_path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let body = serde_json::to_string_pretty(&Value::Object(cfg.clone())).map_err(|e| e.to_string())?;
+    fs::write(&paths.config_path, format!("{body}\n")).map_err(|e| e.to_string())?;
+    Ok(cfg)
+}
+
+pub fn public_ai_config(cfg: &Map<String, Value>) -> Value {
+    let s = |k: &str, d: &str| -> String {
+        cfg.get(k)
+            .and_then(|v| v.as_str())
+            .map(|v| v.to_string())
+            .unwrap_or_else(|| d.to_string())
+    };
+    json!({
+        "provider": s("provider", "gemini"),
+        "gemini_model": s("gemini_model", "gemini-3.5-flash-lite"),
+        "claude_model": s("claude_model", "claude-3-5-sonnet-latest"),
+        "has_gemini_key": !s("gemini_api_key", "").is_empty(),
+        "has_claude_key": !s("claude_api_key", "").is_empty(),
+    })
+}
+
+pub fn run_startup_migration_guard(paths: &AppPaths) {
+    let mut cfg = load_ai_config(paths);
+    let prev = cfg
+        .get("last_seen_version")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if prev != APP_VERSION {
+        if !prev.is_empty() {
+            let _ = create_upgrade_backup(paths, &format!("auto-{prev}-to-{APP_VERSION}"));
+        }
+        cfg.insert("last_seen_version".into(), json!(APP_VERSION));
+        if let Some(parent) = paths.config_path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        if let Ok(body) = serde_json::to_string_pretty(&Value::Object(cfg)) {
+            let _ = fs::write(&paths.config_path, format!("{body}\n"));
+        }
+    }
+}
+
+pub fn list_gemini_models(api_key: &str) -> Result<Vec<String>, String> {
+    let url = format!("https://generativelanguage.googleapis.com/v1beta/models?key={api_key}");
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client.get(&url).send().map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        let code = resp.status().as_u16();
+        let detail = resp.text().unwrap_or_default();
+        return Err(format!("Error listando modelos Gemini ({code}): {}", &detail[..detail.len().min(300)]));
+    }
+    let data: Value = resp.json().map_err(|e| e.to_string())?;
+    let mut models = Vec::new();
+    if let Some(arr) = data["models"].as_array() {
+        for m in arr {
+            let name = m["name"].as_str().unwrap_or("");
+            let supports = m["supportedGenerationMethods"]
+                .as_array()
+                .map(|a| a.iter().any(|x| x.as_str() == Some("generateContent")))
+                .unwrap_or(false);
+            if supports && name.starts_with("models/gemini") {
+                if let Some((_, short)) = name.split_once('/') {
+                    models.push(short.to_string());
+                }
+            }
+        }
+    }
+    models.sort();
+    Ok(models)
+}
+
+pub fn call_gemini(api_key: &str, model: &str, prompt: &str) -> Result<String, String> {
+    let url = format!(
+        "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    );
+    let body = json!({
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": 0.2},
+    });
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(120))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client.post(&url).json(&body).send().map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        let code = resp.status().as_u16();
+        let detail = resp.text().unwrap_or_default();
+        return Err(format!("Error Gemini ({code}): {}", &detail[..detail.len().min(300)]));
+    }
+    let data: Value = resp.json().map_err(|e| e.to_string())?;
+    data["candidates"][0]["content"]["parts"][0]["text"]
+        .as_str()
+        .map(|s| s.to_string())
+        .ok_or_else(|| "Respuesta vacía de Gemini.".into())
+}
+
+pub fn call_claude(api_key: &str, model: &str, prompt: &str) -> Result<String, String> {
+    let body = json!({
+        "model": model,
+        "max_tokens": 4096,
+        "temperature": 0.2,
+        "messages": [{"role": "user", "content": prompt}],
+    });
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(120))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client
+        .post("https://api.anthropic.com/v1/messages")
+        .header("x-api-key", api_key)
+        .header("anthropic-version", "2023-06-01")
+        .json(&body)
+        .send()
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        let code = resp.status().as_u16();
+        let detail = resp.text().unwrap_or_default();
+        return Err(format!("Error Claude ({code}): {}", &detail[..detail.len().min(300)]));
+    }
+    let data: Value = resp.json().map_err(|e| e.to_string())?;
+    let mut out = String::new();
+    if let Some(arr) = data["content"].as_array() {
+        for part in arr {
+            if let Some(t) = part["text"].as_str() {
+                out.push_str(t);
+            }
+        }
+    }
+    Ok(out)
+}
+
+pub fn parse_revision_markdown(path: &Path) -> Vec<Value> {
+    let mut items = Vec::new();
+    let Ok(txt) = fs::read_to_string(path) else {
+        return items;
+    };
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("rev");
+    let re_line = Regex::new(r"^(?:[-*]|\d+\.)\s+(?:\[([ xX])\]\s+)?(.+)$").unwrap();
+    let re_loc = Regex::new(r"^\[([^\]]+)\]\s*(.+)$").unwrap();
+    let mut idx = 0usize;
+
+    for raw in txt.lines() {
+        let s = raw.trim();
+        let Some(caps) = re_line.captures(s) else {
+            continue;
+        };
+        idx += 1;
+        let checked = caps.get(1).map(|m| m.as_str().eq_ignore_ascii_case("x")).unwrap_or(false);
+        let mut body = caps[2].trim().to_string();
+        let mut loc = format!("ÍTEM {idx:02}");
+        if let Some(cl) = re_loc.captures(&body.clone()) {
+            loc = cl[1].trim().to_string();
+            body = cl[2].trim().to_string();
+        }
+        let (left, motivo) = if let Some((l, m)) = body.split_once('|') {
+            (l.trim().to_string(), m.trim().to_string())
+        } else {
+            (body, String::new())
+        };
+        let (original, sugerencia) = if let Some((o, sg)) = left.split_once("->") {
+            (o.trim().to_string(), sg.trim().to_string())
+        } else if let Some((o, sg)) = left.split_once('→') {
+            (o.trim().to_string(), sg.trim().to_string())
+        } else {
+            (String::new(), left)
+        };
+        items.push(json!({
+            "id": format!("{stem}-{idx}"),
+            "ubicacion": loc,
+            "original": original,
+            "sugerencia": sugerencia,
+            "motivo": motivo,
+            "aprobado": checked,
+        }));
+    }
+    items
+}
+
+pub fn get_revisiones(book_dir: &Path) -> Value {
+    let rev_dir = book_dir.join("03_revisiones");
+    let aprobados_map: HashMap<String, bool> = fs::read_to_string(rev_dir.join("aprobados.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default();
+    let aplicadas_set: HashSet<String> = fs::read_to_string(rev_dir.join("aplicadas.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Vec<String>>(&t).ok())
+        .map(|v| v.into_iter().collect())
+        .unwrap_or_default();
+
+    let mut result = Map::new();
+    for tipo in ["ortotipografia", "ortografia", "referencias", "estilo"] {
+        let mut items = parse_revision_markdown(&rev_dir.join(format!("{tipo}.md")));
+        for it in &mut items {
+            if let Some(id) = it["id"].as_str().map(|s| s.to_string()) {
+                if let Some(&ap) = aprobados_map.get(&id) {
+                    it["aprobado"] = json!(ap);
+                }
+                it["aplicada"] = json!(aplicadas_set.contains(&id));
+            }
+        }
+        result.insert(tipo.into(), Value::Array(items));
+    }
+    json!({ "revisiones": Value::Object(result) })
+}
+
+pub fn generar_revision(paths: &AppPaths, book_dir: &Path, tipo: &str) -> Result<Value, String> {
+    let instr = match tipo {
+        "ortotipografia" => "Realiza una revisión ortotipográfica en español (rayas de diálogo —, cierre de incisos, comillas «», cursivas, espacios y saltos de escena).",
+        "ortografia" => "Realiza una revisión de ortografía y erratas en español (tildes, concordancia, puntuación y posibles typos).",
+        "referencias" => "Revisa nombres propios, personajes reales o famosos, topónimos/lugares, fechas y referencias históricas o culturales.",
+        "estilo" => "Realiza una revisión de estilo literario (ritmo, repeticiones léxicas cercanas, muletillas y sugerencias de mejora).",
+        _ => return Err("Tipo de revisión no válido".into()),
+    };
+    let cfg = load_ai_config(paths);
+    let provider = cfg.get("provider").and_then(|v| v.as_str()).unwrap_or("gemini");
+    let md_path = book_dir.join("02_manuscrito").join("manuscrito.md");
+    let manuscrito_full = fs::read_to_string(&md_path)
+        .map_err(|_| "No existe 02_manuscrito/manuscrito.md. Importa primero el .docx.".to_string())?;
+    let manuscrito: String = manuscrito_full.chars().take(60_000).collect();
+
+    let prompt = format!(
+        "Eres un corrector editorial profesional de novela en español.\n\
+         {instr}\n\n\
+         Devuelve ÚNICAMENTE una lista Markdown con este formato exacto por cada hallazgo:\n\
+         - [ ] [CAPÍTULO O ZONA] texto original -> sugerencia | motivo breve\n\n\
+         No incluyas introducción ni texto extra. Manuscrito:\n\n{manuscrito}"
+    );
+
+    let (result_md, model_used) = if provider == "claude" {
+        let key = cfg.get("claude_api_key").and_then(|v| v.as_str()).unwrap_or("");
+        let model = cfg.get("claude_model").and_then(|v| v.as_str()).unwrap_or("claude-3-5-sonnet-latest");
+        if key.is_empty() {
+            return Err("Falta la API key de Claude en Ajustes IA.".into());
+        }
+        (call_claude(key, model, &prompt)?, model.to_string())
+    } else {
+        let key = cfg.get("gemini_api_key").and_then(|v| v.as_str()).unwrap_or("");
+        let model = cfg.get("gemini_model").and_then(|v| v.as_str()).unwrap_or("gemini-3.5-flash-lite");
+        if key.is_empty() {
+            return Err("Falta la API key de Gemini en Ajustes IA.".into());
+        }
+        (call_gemini(key, model, &prompt)?, model.to_string())
+    };
+
+    let slug = book_dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let rev_dir = book_dir.join("03_revisiones");
+    fs::create_dir_all(&rev_dir).map_err(|e| e.to_string())?;
+    let header = format!(
+        "# Revisión de {tipo} — {slug}\n\n> Generada con {provider} ({model_used}) sin modificar `02_manuscrito/`.\n\n"
+    );
+    fs::write(rev_dir.join(format!("{tipo}.md")), format!("{header}{}\n", result_md.trim()))
+        .map_err(|e| e.to_string())?;
+    append_changelog(book_dir, &format!("Generado informe 03_revisiones/{tipo}.md con {provider}."));
+    Ok(json!({ "ok": true, "tipo": tipo, "archivo": format!("03_revisiones/{tipo}.md") }))
+}
+
+pub fn aplicar_revisiones(paths: &AppPaths, book_dir: &Path) -> Result<Value, String> {
+    let rev_dir = book_dir.join("03_revisiones");
+    let md_path = book_dir.join("02_manuscrito").join("manuscrito.md");
+    let mut text = fs::read_to_string(&md_path)
+        .map_err(|_| "No existe 02_manuscrito/manuscrito.md.".to_string())?;
+    let aprobados_txt = fs::read_to_string(rev_dir.join("aprobados.json"))
+        .map_err(|_| "No existe 03_revisiones/aprobados.json.".to_string())?;
+    let aprobados_map: HashMap<String, bool> = serde_json::from_str(&aprobados_txt).unwrap_or_default();
+    let mut aplicadas_set: HashSet<String> = fs::read_to_string(rev_dir.join("aplicadas.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Vec<String>>(&t).ok())
+        .map(|v| v.into_iter().collect())
+        .unwrap_or_default();
+
+    let mut pending = Vec::new();
+    for tipo in ["ortotipografia", "ortografia", "referencias", "estilo"] {
+        for it in parse_revision_markdown(&rev_dir.join(format!("{tipo}.md"))) {
+            let id = it["id"].as_str().unwrap_or("").to_string();
+            if aprobados_map.get(&id).copied().unwrap_or(false) && !aplicadas_set.contains(&id) {
+                pending.push(it);
+            }
+        }
+    }
+
+    let batch = &pending[..pending.len().min(5)];
+    let mut applied = 0usize;
+    let mut applied_details = Vec::new();
+    let mut manual_items = Vec::new();
+
+    for it in batch {
+        let orig = it["original"].as_str().unwrap_or("").trim().trim_matches('`');
+        let sug = it["sugerencia"].as_str().unwrap_or("").trim().trim_matches('`');
+        let id = it["id"].as_str().unwrap_or("").to_string();
+        if !orig.is_empty() && !sug.is_empty() && text.contains(orig) {
+            text = text.replace(orig, sug);
+            aplicadas_set.insert(id);
+            applied += 1;
+            applied_details.push(format!("[{}] `{orig}` → `{sug}`", it["ubicacion"].as_str().unwrap_or("")));
+        } else {
+            manual_items.push(it.clone());
+        }
+    }
+
+    let mut ai_applied = 0usize;
+    let cfg = load_ai_config(paths);
+    let provider = cfg.get("provider").and_then(|v| v.as_str()).unwrap_or("gemini");
+    let key = cfg.get(&format!("{provider}_api_key")).and_then(|v| v.as_str()).unwrap_or("");
+    if !manual_items.is_empty() && !key.is_empty() {
+        let lista_txt: String = manual_items
+            .iter()
+            .map(|it| {
+                let orig = it["original"].as_str().unwrap_or("");
+                let arrow = if !orig.is_empty() { format!("{orig} -> ") } else { String::new() };
+                format!(
+                    "- id={} [{}] {}{} | {}",
+                    it["id"].as_str().unwrap_or(""),
+                    it["ubicacion"].as_str().unwrap_or(""),
+                    arrow,
+                    it["sugerencia"].as_str().unwrap_or(""),
+                    it["motivo"].as_str().unwrap_or("")
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let excerpt: String = text.chars().take(120_000).collect();
+        let ai_prompt = format!(
+            "Convierte estas correcciones editoriales en un array JSON de reemplazos literales exactos sobre el manuscrito.\n\
+             Devuelve ÚNICAMENTE JSON válido con este formato (sin explicaciones ni bloques ```):\n\
+             [{{\"id\":\"<id>\",\"original\":\"<fragmento exacto del manuscrito>\",\"reemplazo\":\"<texto corregido>\"}}]\n\
+             Si una corrección no es aplicable automáticamente, omítela.\n\n\
+             CORRECCIONES:\n{lista_txt}\n\n\
+             EXTRACTOS DEL MANUSCRITO:\n{excerpt}"
+        );
+        let raw_res = if provider == "claude" {
+            let model = cfg.get("claude_model").and_then(|v| v.as_str()).unwrap_or("claude-3-5-sonnet-latest");
+            call_claude(key, model, &ai_prompt)
+        } else {
+            let model = cfg.get("gemini_model").and_then(|v| v.as_str()).unwrap_or("gemini-3.5-flash-lite");
+            call_gemini(key, model, &ai_prompt)
+        };
+        if let Ok(raw_json) = raw_res {
+            let re_arr = Regex::new(r"(?s)\[.*\]").unwrap();
+            if let Some(m) = re_arr.find(&raw_json) {
+                if let Ok(Value::Array(patches)) = serde_json::from_str::<Value>(m.as_str()) {
+                    let mut applied_ids = HashSet::new();
+                    for patch in patches {
+                        let orig = patch["original"].as_str().unwrap_or("").trim();
+                        let rep = patch["reemplazo"].as_str().unwrap_or("").trim();
+                        if !orig.is_empty() && !rep.is_empty() && text.contains(orig) {
+                            text = text.replace(orig, rep);
+                            ai_applied += 1;
+                            if let Some(pid) = patch["id"].as_str() {
+                                applied_ids.insert(pid.to_string());
+                            }
+                        }
+                    }
+                    manual_items.retain(|it| {
+                        let id = it["id"].as_str().unwrap_or("");
+                        if applied_ids.contains(id) {
+                            aplicadas_set.insert(id.to_string());
+                            false
+                        } else {
+                            true
+                        }
+                    });
+                }
+            }
+        }
+    }
+
+    let total_applied = applied + ai_applied;
+    if total_applied > 0 {
+        fs::write(&md_path, &text).map_err(|e| e.to_string())?;
+        let mut sorted: Vec<String> = aplicadas_set.into_iter().collect();
+        sorted.sort();
+        let body = serde_json::to_string_pretty(&sorted).map_err(|e| e.to_string())?;
+        fs::write(rev_dir.join("aplicadas.json"), format!("{body}\n")).map_err(|e| e.to_string())?;
+        append_changelog(
+            book_dir,
+            &format!("Aplicadas {total_applied} correcciones aprobadas ({applied} exactas, {ai_applied} con IA)."),
+        );
+        for d in applied_details {
+            append_changelog(book_dir, &format!("  {d}"));
+        }
+    }
+
+    Ok(json!({
+        "ok": true,
+        "aplicadas": total_applied,
+        "manuales": manual_items.len(),
+        "con_ia": ai_applied,
+    }))
+}
