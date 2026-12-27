@@ -46,8 +46,9 @@
     const data = await api("/api/libros");
     state.books = data.libros || [];
     const h = data.herramientas || {};
-    const ver = data.version ? `v${data.version} · ` : "";
-    $("tools-status").textContent = `${ver}Pandoc ${h.pandoc ? "OK" : "Falta"} · Typst ${h.typst ? "OK" : "Falta"}`;
+    const ver = data.version ? `v${data.version}` : "";
+    const missing = [!h.pandoc ? "Falta Pandoc" : "", !h.typst ? "Falta Typst" : ""].filter(Boolean);
+    $("tools-status").textContent = missing.length ? `${ver} · ${missing.join(" · ")}` : ver;
 
     const sel = $("book-select");
     sel.innerHTML = "";
@@ -558,22 +559,20 @@
     state.ficha = ficha;
     $("drive-url-input").value = ficha.drive_url || "";
     const hasUrl = Boolean($("drive-url-input").value.trim());
-    $("btn-save-drive").disabled = !hasUrl;
     $("btn-import-gdocs").disabled = !hasUrl;
     $("drive-help-box").classList.add("hidden");
     $("drive-status").textContent = ficha.drive_url
-      ? "Enlace guardado en libro.yaml. Pulsa «Traer desde Google Docs» para descargarlo e importarlo."
+      ? "Enlace guardado. Pulsa «Traer desde Google Docs» para volver a descargarlo."
       : "";
 
     $("ingesta-stats").textContent = data.preview
       ? `${data.capitulos} capítulos · ${data.imagenes.length} imágenes`
       : "Sin importar";
-    $("manuscrito-preview").textContent = data.preview || "Aún no se ha convertido ningún manuscrito.";
+    $("manuscrito-preview").textContent = data.preview || "Aún no se ha importado ningún manuscrito.";
   }
 
   $("drive-url-input").addEventListener("input", (e) => {
     const hasUrl = Boolean(e.target.value.trim());
-    $("btn-save-drive").disabled = !hasUrl;
     $("btn-import-gdocs").disabled = !hasUrl;
     $("drive-help-box").classList.add("hidden");
   });
@@ -586,7 +585,7 @@
     btn.disabled = true;
     btn.textContent = "Descargando...";
     $("drive-help-box").classList.add("hidden");
-    $("drive-status").textContent = "Descargando .docx desde Google Docs e importando a Markdown...";
+    $("drive-status").textContent = "Descargando desde Google Docs e importando tu novela...";
     try {
       const res = await fetch(`/api/libros/${state.slug}/importar-gdocs`, {
         method: "POST",
@@ -615,27 +614,9 @@
     }
   });
 
-  $("btn-save-drive").addEventListener("click", async () => {
-    const url = $("drive-url-input").value.trim();
-    if (!url) return;
-    try {
-      const ficha = { ...state.ficha, drive_url: url };
-      await api(`/api/libros/${state.slug}/ficha`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ficha }),
-      });
-      state.ficha = ficha;
-      $("drive-status").textContent = "Enlace guardado en libro.yaml.";
-      showToast("Enlace de Google Drive guardado");
-    } catch (err) {
-      showToast(err.message, true);
-    }
-  });
-
   async function uploadDocxFile(file) {
     if (!file || !file.name.toLowerCase().endsWith(".docx")) {
-      showToast("Selecciona un archivo .docx válido", true);
+      showToast("Selecciona un archivo Word (.docx) válido", true);
       return;
     }
     try {
@@ -645,8 +626,10 @@
         headers: { "Content-Type": "application/octet-stream" },
         body: buf,
       });
-      showToast(`Guardado ${file.name} en 01_original/`);
-      await loadIngesta();
+      showToast(`Subido ${file.name} — importando manuscrito...`);
+      const res = await api(`/api/libros/${state.slug}/importar`, { method: "POST" });
+      showToast(`Listo: ${res.capitulos} capítulos y ${res.imagenes.length} imágenes importadas`);
+      await loadBooks(state.slug);
     } catch (err) {
       showToast(err.message, true);
     }
@@ -748,7 +731,16 @@
     renderRevisionTab();
   });
 
+  const REV_DESCRIPTIONS = {
+    ortotipografia: "Revisa rayas de diálogo (—), incisos, comillas latinas («»), cursivas y saltos de escena.",
+    ortografia: "Revisa tildes, concordancia, puntuación y posibles erratas o palabras repetidas.",
+    referencias: "Comprueba coherencia de nombres propios, personajes reales, topónimos y fechas.",
+    estilo: "Analiza ritmo narrativo, repeticiones léxicas cercanas, muletillas y fluidez.",
+  };
+
   function renderRevisionTab() {
+    const descEl = $("rev-tab-desc");
+    if (descEl) descEl.textContent = REV_DESCRIPTIONS[state.activeRevTab] || "";
     const items = state.revisiones[state.activeRevTab] || [];
     const approved = items.filter((i) => i.aprobado).length;
     const pending = items.length - approved;
@@ -950,6 +942,7 @@
     $("maq-preview-nav").classList.toggle("hidden", isCode);
     $("main-typ-editor").classList.toggle("hidden", !isCode);
     $("quick-typ-bar").classList.toggle("hidden", !isCode);
+    $("btn-save-typ").classList.toggle("hidden", !isCode);
   }
   $("maq-mode-tabs").addEventListener("click", (e) => {
     const btn = e.target.closest(".seg-btn");
@@ -1628,7 +1621,7 @@
         body: JSON.stringify({ notas: state.notas }),
       });
       setNotesDirty(false);
-      showToast("Guardado 03_revisiones/galeradas.md — ya puedes decir «go» en el chat");
+      showToast("Notas de galeradas guardadas");
     } catch (err) {
       showToast(err.message, true);
     }
@@ -1647,11 +1640,11 @@
       await loadBooks(state.slug);
       if (inlineBtn) {
         inlineBtn.disabled = false;
-        inlineBtn.textContent = ok ? "PDF y EPUB compilados ✓" : "Compilar PDF + EPUB";
+        inlineBtn.textContent = ok ? "PDF y EPUB listos ✓" : "Generar PDF y EPUB";
       }
     } catch (err) {
       showToast(err.message, true);
-      if (inlineBtn) { inlineBtn.disabled = false; inlineBtn.textContent = "Compilar PDF + EPUB"; }
+      if (inlineBtn) { inlineBtn.disabled = false; inlineBtn.textContent = "Generar PDF y EPUB"; }
     }
   }
   $("btn-mobile-compile").addEventListener("click", handleCompile);
@@ -1670,6 +1663,7 @@
   }
   $("btn-open-history").addEventListener("click", async () => {
     if (!state.slug) return;
+    $("modal-files").classList.add("hidden");
     state.phase = "historial";
     document.querySelectorAll(".phase-item").forEach((b) => b.classList.remove("active"));
     toggleRail(false);
@@ -1680,7 +1674,6 @@
   // New book modal
   function openNewBookModal() {
     $("new-book-title").value = "";
-    $("new-book-slug").value = "";
     $("modal-new-book").classList.remove("hidden");
     $("new-book-title").focus();
   }
@@ -1696,7 +1689,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           titulo: $("new-book-title").value.trim(),
-          slug: $("new-book-slug").value.trim() || null,
+          slug: null,
         }),
       });
       $("modal-new-book").classList.add("hidden");

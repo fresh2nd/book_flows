@@ -18,7 +18,7 @@
       </svg>
     </button>
     <div class="mobile-brand">Maquetador Editorial</div>
-    <button id="btn-mobile-compile" class="btn btn-vermilion btn-sm">Compilar</button>
+    <button id="btn-mobile-compile" class="btn btn-vermilion btn-sm">Generar</button>
   </div>
 
   <div id="rail-backdrop" class="rail-backdrop hidden"></div>
@@ -50,7 +50,7 @@
           </button>
           <button class="phase-item" data-phase="ingesta">
             <span class="phase-code">01</span>
-            <span class="phase-name">Ingesta</span>
+            <span class="phase-name">Manuscrito</span>
             <span class="phase-check" id="chk-ingesta"></span>
           </button>
           <button class="phase-item" data-phase="revision">
@@ -74,8 +74,7 @@
       <div class="rail-bottom">
         <div id="tools-status" class="tools-status mono-meta"></div>
         <button id="btn-update-app" class="btn btn-vermilion btn-full btn-sm hidden"></button>
-        <button id="btn-open-files" class="btn btn-outline btn-full btn-sm">Archivos y configuración</button>
-        <button id="btn-open-history" class="btn btn-outline btn-full btn-sm phase-item-btn" data-phase="historial">Historial de revisiones</button>
+        <button id="btn-open-files" class="btn btn-outline btn-full btn-sm">Archivos y ajustes</button>
         <button id="btn-open-ai" class="btn btn-outline btn-full btn-sm">Ajustes IA · <span id="ai-mode-badge">Sin configurar</span></button>
       </div>
     </aside>
@@ -85,9 +84,9 @@
       <!-- Estado vacío (cuando no hay libros) -->
       <section id="empty-state" class="empty-state hidden">
         <div class="empty-card">
-          <div class="mono-label accent">00 / Inicio</div>
-          <h1 class="display-xl">Todavía no hay ningún libro en esta carpeta</h1>
-          <p class="body-muted">Crea tu primer proyecto para generar la estructura completa (<code>01_original</code> → <code>05_salida</code>) con autor <strong>Sandra Rein</strong> e idioma <strong>Español (ES)</strong> por defecto.</p>
+          <div class="mono-label accent">Inicio</div>
+          <h1 class="display-xl">Todavía no hay ningún libro creado</h1>
+          <p class="body-muted">Crea tu primer libro para empezar a maquetar en <strong>PDF (imprenta y KDP)</strong> y <strong>EPUB</strong> con autor <strong>Sandra Rein</strong> e idioma <strong>Español (ES)</strong> por defecto.</p>
           <button id="btn-empty-create" class="btn btn-ink">Crear primer libro</button>
         </div>
       </section>
@@ -190,7 +189,7 @@
                   <textarea id="f-agradecimientos" class="field-textarea" rows="3" placeholder="Texto opcional al final del libro"></textarea>
                 </div>
                 <div class="field" style="margin-bottom:4px">
-                  <label for="f-biografia">Sobre el autor (final)</label>
+                  <label for="f-biografia">Biografía (final del libro)</label>
                   <textarea id="f-biografia" class="field-textarea" rows="3" placeholder="Biografía breve opcional"></textarea>
                 </div>
               </div>
@@ -220,11 +219,11 @@
               </div>
             </div>
 
-            <!-- 1. Plataforma y corte -->
+            <!-- 1. Tamaño de corte -->
             <div class="preset-group">
               <div class="preset-head">
-                <span class="mono-label">1 · Plataforma y corte</span>
-                <span class="mono-meta">Trim size</span>
+                <span class="mono-label">1 · Tamaño de corte (KDP / Imprenta)</span>
+                <span class="mono-meta">Formato físico</span>
               </div>
               <div class="preset-grid" id="preset-formato">
                 <button type="button" class="preset-card" data-formato="5.5x8.5in" data-ancho="5.5in" data-alto="8.5in">
@@ -252,8 +251,8 @@
             <!-- 2. Sangrado -->
             <div class="preset-group">
               <div class="preset-head">
-                <span class="mono-label">2 · Sangrado / Bleed</span>
-                <span class="mono-meta">Exterior</span>
+                <span class="mono-label">2 · Sangrado (imágenes hasta el borde)</span>
+                <span class="mono-meta">Solo si hay arte al borde</span>
               </div>
               <div class="preset-grid cols-4" id="preset-sangrado">
                 <button type="button" class="preset-card" data-val="0mm"><strong>0 mm</strong><span>Solo texto</span></button>
@@ -266,11 +265,11 @@
               </div>
             </div>
 
-            <!-- 3. Márgenes espejo -->
+            <!-- 3. Márgenes -->
             <div class="preset-group">
               <div class="preset-head">
-                <span class="mono-label">3 · Márgenes espejo</span>
-                <span class="mono-meta">Int / Ext / Sup / Inf</span>
+                <span class="mono-label">3 · Márgenes (lomo / exterior / sup. / inf.)</span>
+                <span class="mono-meta">En espejo</span>
               </div>
               <div class="preset-grid cols-4" id="preset-margenes">
                 <button type="button" class="preset-card" data-m="1.8cm,1.5cm,1.8cm,2.0cm">
@@ -384,28 +383,28 @@
         </div>
       </section>
 
-      <!-- FASE 01: Ingesta -->
+      <!-- FASE 01: Manuscrito -->
       <section id="view-ingesta" class="phase-view hidden">
         <header class="stage-header">
           <div class="header-title-group">
-            <span class="mono-label accent">01 Ingesta desde Google Docs</span>
-            <h1 class="display-lg">Original y conversión a Markdown</h1>
+            <span class="mono-label accent">01 Manuscrito</span>
+            <h1 class="display-lg">Original (Word o Google Docs)</h1>
           </div>
-          <button id="btn-import-docx" class="btn btn-ink">Importar .docx a Markdown</button>
+          <button id="btn-import-docx" class="btn btn-outline btn-sm">Reimportar original</button>
         </header>
 
         <div class="split-grid">
           <div class="split-col col-meta">
-            <div class="mono-label section-kicker">Subir archivo .docx</div>
+            <div class="mono-label section-kicker">Subir archivo Word (.docx)</div>
             <label for="docx-input" id="dropzone" class="dropzone">
               <input id="docx-input" type="file" accept=".docx" class="sr-only" />
-              <div id="dropzone-title" class="display-md">Arrastra aquí tu archivo .docx</div>
-              <div id="dropzone-sub" class="body-muted">O haz clic para seleccionarlo. Se guarda intacto en <code>01_original/</code>.</div>
+              <div id="dropzone-title" class="display-md">Arrastra aquí tu novela (.docx)</div>
+              <div id="dropzone-sub" class="body-muted">O haz clic para seleccionarla. Se importa automáticamente y tu original queda intacto.</div>
             </label>
 
             <div class="info-box">
               <div class="preset-head" style="margin-bottom:4px">
-                <span class="mono-label">Originales en 01_original/</span>
+                <span class="mono-label">Archivo original guardado</span>
                 <button type="button" id="btn-open-orig-folder" class="link-btn mono-label accent">Abrir carpeta</button>
               </div>
               <ul id="docx-list" class="clean-list"></ul>
@@ -413,11 +412,10 @@
 
             <div class="info-box">
               <div class="mono-label">Traer desde Google Docs / Google Drive</div>
-              <p class="body-muted">Pega el enlace de tu documento de Google Docs y pulsa <strong>Traer desde Google Docs</strong> para descargarlo e importarlo automáticamente.</p>
+              <p class="body-muted">Pega el enlace de tu documento de Google Docs y pulsa <strong>Traer desde Google Docs</strong> para descargarlo e importarlo en un clic.</p>
               <div class="drive-row">
                 <input id="drive-url-input" type="url" placeholder="https://docs.google.com/document/d/..." />
                 <button id="btn-import-gdocs" type="button" class="btn btn-ink btn-sm" disabled>Traer desde Google Docs</button>
-                <button id="btn-save-drive" type="button" class="btn btn-outline btn-sm" disabled title="Guardar solo el enlace en libro.yaml">Guardar</button>
               </div>
               <div id="drive-status" class="mono-meta" style="margin-top:6px"></div>
 
@@ -446,10 +444,10 @@
 
           <div class="split-col col-presets">
             <div class="preset-head">
-              <span class="mono-label">Estado de 02_manuscrito/manuscrito.md</span>
+              <span class="mono-label">Texto del manuscrito</span>
               <span id="ingesta-stats" class="mono-meta">Sin importar</span>
             </div>
-            <pre id="manuscrito-preview" class="code-preview">Aún no se ha convertido ningún manuscrito.</pre>
+            <pre id="manuscrito-preview" class="code-preview">Aún no se ha importado ningún manuscrito.</pre>
           </div>
         </div>
       </section>
@@ -469,6 +467,7 @@
           </div>
         </header>
 
+        <div id="rev-tab-desc" class="mono-meta" style="padding:10px 28px 0;color:var(--muted)"></div>
         <div id="rev-list" class="rev-list"></div>
       </section>
 
@@ -476,12 +475,12 @@
       <section id="view-maquetacion" class="phase-view hidden">
         <header class="stage-header">
           <div class="header-title-group">
-            <span class="mono-label accent">03 Maquetación y arte</span>
-            <h1 class="display-lg">Mapas, ilustraciones y plantilla Typst</h1>
+            <span class="mono-label accent">03 Maquetación</span>
+            <h1 class="display-lg">Diseño, capítulos e ilustraciones</h1>
           </div>
           <div class="header-actions">
-            <button id="btn-save-typ" class="btn btn-ink" disabled>Guardar cambios</button>
-            <button id="btn-compile-inline" class="btn btn-vermilion">Compilar PDF + EPUB</button>
+            <button id="btn-save-typ" class="btn btn-ink hidden" disabled>Guardar cambios</button>
+            <button id="btn-compile-inline" class="btn btn-vermilion">Generar PDF y EPUB</button>
           </div>
         </header>
 
@@ -494,7 +493,7 @@
             <div id="book-structure-list" class="structure-list"></div>
 
             <div class="preset-head" style="margin:18px 0 10px">
-              <span class="mono-label">Imágenes en 02_manuscrito/imagenes/</span>
+              <span class="mono-label">Ilustraciones y mapas</span>
               <button type="button" id="btn-open-img-folder" class="link-btn mono-label accent">Abrir carpeta</button>
             </div>
             <label for="img-upload-input" id="img-dropzone" class="dropzone dropzone-compact">
@@ -516,7 +515,7 @@
             <div class="preset-head" style="margin-bottom:12px">
               <div class="seg-group" id="maq-mode-tabs">
                 <button type="button" class="seg-btn active" data-maq-tab="preview">Vista previa del libro</button>
-                <button type="button" class="seg-btn" data-maq-tab="code">Código Typst (avanzado)</button>
+                <button type="button" class="seg-btn" data-maq-tab="code">Editor avanzado</button>
               </div>
               <div id="maq-preview-nav" class="seg-group">
                 <button type="button" id="btn-mprev-prev" class="seg-btn">‹</button>
@@ -533,7 +532,7 @@
 
             <div id="maq-preview-pane" class="maq-preview-pane">
               <div id="mprev-empty" class="body-muted" style="padding:36px 20px;text-align:center">
-                Pulsa <strong>«Compilar PDF + EPUB»</strong> arriba para ver la vista previa visual de tu libro aquí.
+                Pulsa <strong>«Generar PDF y EPUB»</strong> arriba para ver la vista previa de tu libro aquí.
               </div>
               <canvas id="mprev-canvas" class="hidden"></canvas>
             </div>
@@ -566,16 +565,16 @@
                   <button id="btn-mode-double" class="seg-btn active">Doble</button>
                 </div>
                 <button id="btn-galeradas-insert-img" class="btn btn-ink btn-sm" title="Subir e insertar una imagen en la página actual">+ Imagen</button>
-                <button id="btn-compile-galeradas" class="btn btn-vermilion btn-sm">Compilar</button>
-                <button id="btn-open-out-folder" class="btn btn-outline btn-sm" title="Abrir carpeta 05_salida en el explorador">Abrir carpeta</button>
+                <button id="btn-compile-galeradas" class="btn btn-vermilion btn-sm">Actualizar PDF y EPUB</button>
+                <button id="btn-open-out-folder" class="btn btn-outline btn-sm" title="Abrir carpeta con el PDF y EPUB generados">Abrir carpeta</button>
                 <a id="link-epub" class="btn btn-outline btn-sm hidden" download>Descargar EPUB</a>
               </div>
             </div>
 
             <div id="pdf-desk" class="pdf-desk">
               <div id="pdf-empty" class="pdf-empty">
-                <div class="display-md">Todavía no hay PDF compilado</div>
-                <p class="body-muted">Pulsa <strong>«Compilar PDF + EPUB»</strong> en el menú izquierdo para generar las galeradas.</p>
+                <div class="display-md">Todavía no hay galeradas generadas</div>
+                <p class="body-muted">Pulsa <strong>«Actualizar PDF y EPUB»</strong> arriba a la derecha para generar el libro y revisarlo a doble página.</p>
               </div>
               <div id="pdf-spread" class="pdf-spread hidden">
                 <div class="pdf-page-wrap" id="wrap-left"><canvas id="canvas-left"></canvas></div>
@@ -604,7 +603,7 @@
                   <input id="note-page" type="text" class="page-input" placeholder="Pág." required />
                   <div class="cat-grid" id="note-cats">
                     <button type="button" class="cat-btn active" data-cat="Viuda/Huérfana">Viuda/Huérfana</button>
-                    <button type="button" class="cat-btn" data-cat="Mapa">Mapa</button>
+                    <button type="button" class="cat-btn" data-cat="Imagen">Imagen</button>
                     <button type="button" class="cat-btn" data-cat="Salto">Salto</button>
                     <button type="button" class="cat-btn" data-cat="Errata">Errata</button>
                   </div>
@@ -627,12 +626,12 @@
           </aside>
         </div>
       </section>
-      <!-- VISTA: Historial de revisiones -->
+      <!-- VISTA: Registro de actividad -->
       <section id="view-historial" class="phase-view hidden">
         <header class="stage-header">
           <div class="header-title-group">
             <span class="mono-label accent">Registro · CHANGELOG.md</span>
-            <h1 class="display-lg">Historial de revisiones</h1>
+            <h1 class="display-lg">Registro de actividad</h1>
           </div>
           <button id="btn-refresh-history" class="btn btn-outline btn-sm">Actualizar</button>
         </header>
@@ -646,21 +645,17 @@
   <!-- Modal: Nuevo libro -->
   <div id="modal-new-book" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-new-title">
     <div class="modal-box">
-      <div class="mono-label accent">Fase 0 · Alta</div>
+      <div class="mono-label accent">Nuevo proyecto</div>
       <h2 id="modal-new-title" class="display-md">Nuevo libro</h2>
       <form id="form-new-book">
         <div class="field">
           <label for="new-book-title">Título del libro</label>
           <input id="new-book-title" type="text" placeholder="Ej. La Brújula de Ceniza" required />
         </div>
-        <div class="field">
-          <label for="new-book-slug">Nombre de carpeta (opcional)</label>
-          <input id="new-book-slug" type="text" placeholder="la-brujula-de-ceniza" />
-        </div>
-        <p class="body-muted">Se creará con autor <strong>Sandra Rein</strong> e idioma <strong>Español (ES)</strong>.</p>
+        <p class="body-muted">Se creará con autor <strong>Sandra Rein</strong> e idioma <strong>Español (ES)</strong> por defecto.</p>
         <div class="modal-actions">
           <button type="button" id="btn-cancel-new" class="btn btn-outline">Cancelar</button>
-          <button type="submit" class="btn btn-ink">Crear carpeta</button>
+          <button type="submit" class="btn btn-ink">Crear libro</button>
         </div>
       </form>
     </div>
@@ -847,6 +842,7 @@
       <div id="files-update-status" class="mono-meta" style="min-height:18px;margin-top:12px"></div>
 
       <div class="modal-actions">
+        <button type="button" id="btn-open-history" class="btn btn-outline btn-sm">Registro de actividad</button>
         <button type="button" id="btn-check-updates-manual" class="btn btn-outline btn-sm">Buscar actualizaciones</button>
         <button type="button" id="btn-files-close" class="btn btn-ink btn-sm">Cerrar</button>
       </div>

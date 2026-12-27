@@ -192,9 +192,9 @@
     agradecimientos
   }
 
-  // Biografía de la autora opcional al final
+  // Biografía opcional al final
   if biografia-autor != "" {
-    heading(level: 1, outlined: false)[Sobre el autor]
+    heading(level: 1, outlined: false)[Biografía]
     biografia-autor
   }
 }
