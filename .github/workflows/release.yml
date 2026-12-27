@@ -41,16 +41,9 @@ jobs:
           Expand-Archive pandoc.zip -DestinationPath pandoc_tmp -Force
           Copy-Item (Get-ChildItem -Path pandoc_tmp -Recurse -Filter pandoc.exe | Select-Object -First 1).FullName packaging/bin/pandoc.exe
 
-          # Fuentes EB Garamond (OFL)
-          $fonts = @(
-            "EBGaramond-Regular.ttf",
-            "EBGaramond-Italic.ttf",
-            "EBGaramond-SemiBold.ttf",
-            "EBGaramond-Bold.ttf"
-          )
-          foreach ($f in $fonts) {
-            Invoke-WebRequest -Uri "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/static/$f" -OutFile "packaging/fonts/$f"
-          }
+          # Fuentes EB Garamond (OFL - variable fonts)
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond%5Bwght%5D.ttf" -OutFile "packaging/fonts/EBGaramond-Variable.ttf"
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond-Italic%5Bwght%5D.ttf" -OutFile "packaging/fonts/EBGaramond-Italic-Variable.ttf"
 
       - name: Compilar ejecutable con PyInstaller
         run: pyinstaller --noconfirm packaging/maquetador.spec
@@ -94,10 +87,9 @@ jobs:
           cp pandoc-*/bin/pandoc packaging/bin/pandoc
           chmod +x packaging/bin/pandoc
 
-          # Fuentes EB Garamond (OFL)
-          for f in EBGaramond-Regular.ttf EBGaramond-Italic.ttf EBGaramond-SemiBold.ttf EBGaramond-Bold.ttf; do
-            curl -fsSL "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/static/${f}" -o "packaging/fonts/${f}"
-          done
+          # Fuentes EB Garamond (OFL - variable fonts)
+          curl -fsSL "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond%5Bwght%5D.ttf" -o "packaging/fonts/EBGaramond-Variable.ttf"
+          curl -fsSL "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond-Italic%5Bwght%5D.ttf" -o "packaging/fonts/EBGaramond-Italic-Variable.ttf"
 
       - name: Compilar ejecutable y paquete .deb
         run: |
