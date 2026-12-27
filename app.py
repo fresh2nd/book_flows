@@ -1594,6 +1594,11 @@ class MaquetadorHandler(BaseHTTPRequestHandler):
         parts = [p for p in path.split("/") if p]
 
         try:
+            if path == "/api/shutdown":
+                self.send_json({"ok": True})
+                threading.Timer(0.2, self.server.shutdown).start()
+                return
+
             if path == "/api/update/install":
                 body = self.read_json_body()
                 url = str(body.get("asset_url", "")).strip()
@@ -2120,6 +2125,22 @@ def _setup_logging() -> None:
             pass
 
 
+def _try_takeover_old_instance(url: str) -> bool:
+    """Si en el puerto hay una versión distinta corriendo, le pide cerrarse para arrancar la nueva."""
+    try:
+        with urllib.request.urlopen(f"{url}/api/libros", timeout=2) as r:
+            info = json.loads(r.read().decode("utf-8"))
+        running_ver = str(info.get("version", "")).strip()
+        if running_ver and running_ver == APP_VERSION:
+            return False
+        req = urllib.request.Request(f"{url}/api/shutdown", data=b"{}", method="POST")
+        with urllib.request.urlopen(req, timeout=2):
+            pass
+        return True
+    except Exception:
+        return False
+
+
 def main() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     _setup_logging()
@@ -2127,13 +2148,24 @@ def main() -> None:
     sync_plantillas()
     open_browser = "--no-browser" not in sys.argv
     url = f"http://127.0.0.1:{PORT}"
+    server = None
     try:
         server = ThreadingHTTPServer(("127.0.0.1", PORT), MaquetadorHandler)
     except OSError:
-        # Si ya hay una instancia escuchando en el puerto, abrimos la ventana directamente
-        if open_browser:
-            open_app_window(url)
-        return
+        if _try_takeover_old_instance(url):
+            import time
+            for _ in range(15):
+                time.sleep(0.2)
+                try:
+                    server = ThreadingHTTPServer(("127.0.0.1", PORT), MaquetadorHandler)
+                    break
+                except OSError:
+                    continue
+        if server is None:
+            # Misma versión ya escuchando en el puerto: abrimos la ventana directamente
+            if open_browser:
+                open_app_window(url)
+            return
     print(f"Maquetador Editorial v{APP_VERSION} activo en {url} (datos: {DATA_DIR})")
     if open_browser:
         open_app_window(url)

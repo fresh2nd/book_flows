@@ -2013,6 +2013,21 @@
     } catch {}
   }
 
+  $("btn-quit-app").addEventListener("click", async () => {
+    try {
+      await fetch("/api/shutdown", { method: "POST" });
+    } catch {}
+    document.body.innerHTML = `
+      <div style="display:grid;place-items:center;height:100vh;padding:24px;text-align:center">
+        <div>
+          <div class="mono-label accent">Maquetador Editorial</div>
+          <h1 class="display-lg" style="margin-top:8px">Aplicación cerrada</h1>
+          <p class="body-muted">Ya puedes cerrar esta ventana.</p>
+        </div>
+      </div>`;
+    window.close();
+  });
+
   loadAiConfig();
   checkUpdates();
   loadBooks().catch((err) => showToast(err.message, true));
