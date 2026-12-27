@@ -207,7 +207,11 @@
     $("f-tamano").value = ficha.tamano_cuerpo || "11pt";
     $("f-interlineado").value = ficha.interlineado || "1.35em";
 
-    // Estilo de capítulo y sangría (P2)
+    // Estilo de capítulo, sangría, separador, cabecera, capitular y portada (v1.1)
+    const temaVal = ficha.tema_editorial || "";
+    $("preset-tema").querySelectorAll(".preset-card").forEach((b) => {
+      b.classList.toggle("selected", b.dataset.tema === temaVal);
+    });
     const estiloCap = ficha.estilo_capitulo || "clasico";
     $("preset-capitulo").querySelectorAll(".preset-card").forEach((b) => {
       b.classList.toggle("selected", b.dataset.cap === estiloCap);
@@ -216,6 +220,26 @@
     $("preset-sangria").querySelectorAll(".seg-btn").forEach((b) => {
       b.classList.toggle("active", b.dataset.sangria === sangriaVal);
     });
+    const sepVal = ficha.separador_escena || "* * *";
+    $("preset-escena").querySelectorAll(".seg-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.sep === sepVal);
+    });
+    const cabVal = ficha.estilo_cabecera || "clasica";
+    $("preset-cabecera").querySelectorAll(".seg-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.cab === cabVal);
+    });
+    $("f-capitular").checked = String(ficha.capitular ?? "false").toLowerCase() === "true";
+
+    // Portada EPUB
+    if (ficha.portada) {
+      $("f-portada-preview").classList.remove("hidden");
+      $("f-portada-empty").classList.add("hidden");
+      $("f-portada-img").src = `/api/libros/${state.slug}/imagen/${encodeURIComponent(ficha.portada)}?t=${Date.now()}`;
+      $("f-portada-name").textContent = ficha.portada;
+    } else {
+      $("f-portada-preview").classList.add("hidden");
+      $("f-portada-empty").classList.remove("hidden");
+    }
 
     // Preliminares y finales (P2)
     $("f-mostrar-creditos").checked = String(ficha.mostrar_creditos ?? "true").toLowerCase() !== "false";
@@ -228,6 +252,72 @@
     updateKdpGutterHint();
     setFichaDirty(false);
   }
+
+  const EDITORIAL_THEMES = {
+    clasica: { font: "EB Garamond", size: "11pt", lead: "1.35em", cap: "clasico", sep: "* * *", cab: "clasica", sangria: "1.2em", capitular: false },
+    fantasia: { font: "EB Garamond", size: "11pt", lead: "1.35em", cap: "ornamental", sep: "— ❖ —", cab: "clasica", sangria: "1.2em", capitular: true },
+    contemporanea: { font: "Libertinus Serif", size: "10.5pt", lead: "1.35em", cap: "minimalista", sep: "linea", cab: "minimalista", sangria: "1.2em", capitular: false },
+    thriller: { font: "Libertinus Serif", size: "10.5pt", lead: "1.3em", cap: "minimalista", sep: "✦", cab: "minimalista", sangria: "0em", capitular: false },
+  };
+
+  $("preset-tema").addEventListener("click", (e) => {
+    const btn = e.target.closest(".preset-card");
+    if (!btn) return;
+    const t = EDITORIAL_THEMES[btn.dataset.tema];
+    if (!t) return;
+    $("preset-tema").querySelectorAll(".preset-card").forEach((b) => b.classList.toggle("selected", b === btn));
+    $("f-fuente").value = t.font;
+    $("f-tamano").value = t.size;
+    $("f-interlineado").value = t.lead;
+    $("preset-fuente").querySelectorAll(".preset-card").forEach((b) => b.classList.toggle("selected", b.dataset.font === t.font));
+    $("manual-fuente").classList.add("hidden");
+    $("preset-capitulo").querySelectorAll(".preset-card").forEach((b) => b.classList.toggle("selected", b.dataset.cap === t.cap));
+    $("preset-escena").querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.sep === t.sep));
+    $("preset-cabecera").querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.cab === t.cab));
+    $("preset-sangria").querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.sangria === t.sangria));
+    $("f-capitular").checked = t.capitular;
+    updateTypeSample();
+    setFichaDirty(true);
+    showToast(`Tema aplicado: ${btn.querySelector("strong").textContent} (pulsa «Guardar ficha»)`);
+  });
+
+  $("preset-escena").addEventListener("click", (e) => {
+    const btn = e.target.closest(".seg-btn");
+    if (!btn) return;
+    $("preset-escena").querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    setFichaDirty(true);
+  });
+
+  $("preset-cabecera").addEventListener("click", (e) => {
+    const btn = e.target.closest(".seg-btn");
+    if (!btn) return;
+    $("preset-cabecera").querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    setFichaDirty(true);
+  });
+
+  $("f-capitular").addEventListener("change", () => setFichaDirty(true));
+
+  $("f-portada-input").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file || !state.slug) return;
+    try {
+      const buf = await file.arrayBuffer();
+      const res = await api(`/api/libros/${state.slug}/portada?filename=${encodeURIComponent(file.name)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: buf,
+      });
+      state.ficha.portada = res.portada;
+      $("f-portada-preview").classList.remove("hidden");
+      $("f-portada-empty").classList.add("hidden");
+      $("f-portada-img").src = `${res.url}?t=${Date.now()}`;
+      $("f-portada-name").textContent = res.portada;
+      showToast(`Portada EPUB guardada: ${res.portada}`);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
 
   let kdpRecommendedInterior = "2.2cm";
   function parseCm(val) {
@@ -415,6 +505,10 @@
       interlineado: $("f-interlineado").value.trim() || "1.35em",
       sangria: $("preset-sangria").querySelector(".seg-btn.active")?.dataset.sangria || "1.2em",
       estilo_capitulo: $("preset-capitulo").querySelector(".preset-card.selected")?.dataset.cap || "clasico",
+      separador_escena: $("preset-escena").querySelector(".seg-btn.active")?.dataset.sep || "* * *",
+      estilo_cabecera: $("preset-cabecera").querySelector(".seg-btn.active")?.dataset.cab || "clasica",
+      capitular: $("f-capitular").checked,
+      tema_editorial: $("preset-tema").querySelector(".preset-card.selected")?.dataset.tema || "",
       fuente_titulos: $("f-fuente").value.trim() || "EB Garamond",
       mostrar_creditos: $("f-mostrar-creditos").checked,
       dedicatoria: $("f-dedicatoria").value.trim(),
@@ -813,10 +907,10 @@
           <strong>${escapeHtml(im.nombre)}</strong>
           <div class="mono-meta">${im.ancho_px ? `${im.ancho_px} × ${im.alto_px} px` : "Dimensiones n/d"} · ${(im.bytes / 1024).toFixed(1)} KB</div>
           <div class="mono-meta ${im.apta_300dpi ? "badge-ok" : "badge-warn"}">
-            ${im.apta_300dpi === null ? "Formato SVG/otro" : (im.apta_300dpi ? "Resolución apta (≥ 300 dpi)" : "Revisar resolución (< 1400 px)")}
+            ${im.dpi_estimado == null ? "Formato SVG/otro" : (im.apta_300dpi ? `~${im.dpi_estimado} dpi · Apta para impresión` : `~${im.dpi_estimado} dpi · Revisar resolución (objetivo ≥ 300 dpi)`)}
           </div>
           <div class="img-card-actions">
-            <button type="button" class="btn btn-ink btn-sm btn-img-insert">Insertar en cursor</button>
+            <button type="button" class="btn btn-ink btn-sm btn-img-insert">Insertar</button>
             <button type="button" class="btn btn-outline btn-sm btn-img-delete">Borrar</button>
           </div>
         </div>
@@ -825,7 +919,10 @@
 
     gal.querySelectorAll(".img-card").forEach((card) => {
       const name = card.dataset.name;
-      card.querySelector(".btn-img-insert").addEventListener("click", () => openInsertImageModal("editor", name));
+      card.querySelector(".btn-img-insert").addEventListener("click", () => {
+        if (maqViewMode === "code") openInsertImageModal("editor", name);
+        else openInsertImageModal("galeradas", name);
+      });
       card.querySelector(".btn-img-delete").addEventListener("click", async () => {
         if (!confirm(`¿Eliminar la imagen "${name}" de 02_manuscrito/imagenes/?`)) return;
         try {
@@ -839,12 +936,93 @@
     });
   }
 
+  let maqPdfDoc = null;
+  let maqPdfPage = 1;
+  let maqViewMode = "preview"; // "preview" | "code"
+
+  function setMaqViewMode(mode) {
+    maqViewMode = mode;
+    $("maq-mode-tabs").querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.maqTab === mode));
+    const isCode = mode === "code";
+    $("maq-preview-pane").classList.toggle("hidden", isCode);
+    $("maq-preview-nav").classList.toggle("hidden", isCode);
+    $("main-typ-editor").classList.toggle("hidden", !isCode);
+    $("quick-typ-bar").classList.toggle("hidden", !isCode);
+  }
+  $("maq-mode-tabs").addEventListener("click", (e) => {
+    const btn = e.target.closest(".seg-btn");
+    if (btn) setMaqViewMode(btn.dataset.maqTab);
+  });
+
+  async function renderMaqPreviewPage() {
+    if (!maqPdfDoc) return;
+    const total = maqPdfDoc.numPages;
+    maqPdfPage = Math.max(1, Math.min(maqPdfPage, total));
+    $("mprev-indicator").textContent = `Pág. ${maqPdfPage} / ${total}`;
+    const page = await maqPdfDoc.getPage(maqPdfPage);
+    const viewport = page.getViewport({ scale: 1.05 });
+    const canvas = $("mprev-canvas");
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+  }
+
+  $("btn-mprev-prev").addEventListener("click", () => { if (maqPdfDoc && maqPdfPage > 1) { maqPdfPage--; renderMaqPreviewPage(); } });
+  $("btn-mprev-next").addEventListener("click", () => { if (maqPdfDoc && maqPdfPage < maqPdfDoc.numPages) { maqPdfPage++; renderMaqPreviewPage(); } });
+
+  function renderBookStructure(items) {
+    const el = $("book-structure-list");
+    if (!items || !items.length) {
+      el.innerHTML = `<div class="mono-meta" style="padding:8px">Importa tu manuscrito para ver el índice del libro.</div>`;
+      return;
+    }
+    el.innerHTML = items.map((it) => {
+      const cls = it.tipo === "subtitulo" ? "sub" : (it.tipo === "imagen" ? "img" : ((it.tipo === "preliminar" || it.tipo === "final") ? "meta" : ""));
+      const action = (it.tipo === "capitulo" || it.tipo === "subtitulo") && it.linea
+        ? `<button type="button" class="link-btn mono-label accent btn-struct-ins" data-linea="${it.linea}">+ Imagen</button>`
+        : "";
+      return `<div class="struct-row ${cls}"><span>${escapeHtml(it.titulo)}</span>${action}</div>`;
+    }).join("");
+
+    el.querySelectorAll(".btn-struct-ins").forEach((b) => {
+      b.addEventListener("click", async () => {
+        await openInsertImageModal("galeradas");
+        insModal.posicion = "tras_seccion";
+        $("ins-pos-grid").querySelectorAll(".preset-card").forEach((c) => c.classList.toggle("selected", c.dataset.pos === "tras_seccion"));
+        $("ins-section-row").classList.remove("hidden");
+        $("ins-section-select").value = b.dataset.linea;
+      });
+    });
+  }
+
   async function loadMaquetacion() {
     const data = await api(`/api/libros/${state.slug}/imagenes`);
     renderImgGallery(data.imagenes);
+    renderBookStructure(data.estructura || []);
     $("main-typ-editor").value = data.main_typ || "";
     $("btn-save-typ").disabled = true;
     $("typ-stale-banner").classList.toggle("hidden", !data.manuscrito_mas_reciente);
+    setMaqViewMode(maqViewMode);
+
+    const book = state.books.find((b) => b.slug === state.slug);
+    if (book && book.tiene_pdf && window.pdfjsLib) {
+      try {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = "/ui/vendor/pdf.worker.min.js";
+        maqPdfDoc = await window.pdfjsLib.getDocument(`/api/libros/${state.slug}/pdf?t=${Date.now()}`).promise;
+        $("mprev-empty").classList.add("hidden");
+        $("mprev-canvas").classList.remove("hidden");
+        await renderMaqPreviewPage();
+      } catch {
+        maqPdfDoc = null;
+        $("mprev-empty").classList.remove("hidden");
+        $("mprev-canvas").classList.add("hidden");
+      }
+    } else {
+      maqPdfDoc = null;
+      $("mprev-empty").classList.remove("hidden");
+      $("mprev-canvas").classList.add("hidden");
+      $("mprev-indicator").textContent = "Sin PDF";
+    }
   }
 
   $("btn-sync-from-md").addEventListener("click", async () => {
@@ -1190,12 +1368,57 @@
     $("btn-save-notes").disabled = !dirty;
   }
 
+  async function loadPreflight() {
+    if (!state.slug) return;
+    try {
+      const data = await api(`/api/libros/${state.slug}/preflight`);
+      const checksEl = $("preflight-checks");
+      const icons = { ok: "✓", warn: "!", error: "✕" };
+      checksEl.innerHTML = (data.checks || []).map((c) => `
+        <div class="pf-item ${c.nivel}">
+          <div class="pf-title">${icons[c.nivel] || "•"} ${escapeHtml(c.titulo)}</div>
+          <div class="pf-detail">${escapeHtml(c.detalle)}</div>
+        </div>
+      `).join("");
+
+      const covEl = $("preflight-cover");
+      if (data.cubierta) {
+        const cv = data.cubierta;
+        covEl.classList.remove("hidden");
+        covEl.innerHTML = `
+          <div class="mono-label accent">Calculadora de cubierta KDP</div>
+          <div class="body-muted" style="font-size:11.5px;margin:4px 0 0">Base: <strong>${cv.paginas} páginas</strong> (${cv.es_real ? "PDF real" : "estimadas"}) + 3,2 mm sangrado exterior.</div>
+          <div class="cover-calc-grid">
+            <div>Lomo papel crema:</div><div><strong>${cv.lomo_crema_mm} mm</strong></div>
+            <div>Lomo papel blanco:</div><div><strong>${cv.lomo_blanco_mm} mm</strong></div>
+            <div>Cubierta crema:</div><div><strong>${cv.ancho_crema_mm} × ${cv.alto_mm} mm</strong></div>
+            <div>Cubierta blanco:</div><div><strong>${cv.ancho_blanco_mm} × ${cv.alto_mm} mm</strong></div>
+            <div>En pulgadas (crema):</div><div><strong>${cv.ancho_crema_in} × ${cv.alto_in} in</strong></div>
+          </div>
+        `;
+      } else {
+        covEl.classList.add("hidden");
+      }
+    } catch {}
+  }
+
+  $("gal-side-tabs").addEventListener("click", (e) => {
+    const btn = e.target.closest(".seg-btn");
+    if (!btn) return;
+    const tab = btn.dataset.gtab;
+    $("gal-side-tabs").querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    $("gal-tab-notas").classList.toggle("hidden", tab !== "notas");
+    $("gal-tab-preflight").classList.toggle("hidden", tab !== "preflight");
+    if (tab === "preflight") loadPreflight();
+  });
+
   async function loadGaleradas() {
     const book = state.books.find((b) => b.slug === state.slug);
     const { notas } = await api(`/api/libros/${state.slug}/galeradas`);
     state.notas = notas;
     setNotesDirty(false);
     renderNotes();
+    loadPreflight();
 
     const compInfo = book && book.ultima_compilacion_pdf ? ` · PDF ${book.ultima_compilacion_pdf}` : "";
     $("pdf-meta-bar").textContent = book
@@ -1258,27 +1481,51 @@
     $("btn-mode-single").classList.toggle("active", !state.pdfDouble);
     $("btn-mode-double").classList.toggle("active", state.pdfDouble);
 
+    $("page-jump-input").max = total;
     if (!state.pdfDouble || state.pdfPage === 1) {
       $("wrap-left").classList.remove("hidden");
       $("wrap-right").classList.add("hidden");
       await renderPdfPage(state.pdfPage, $("canvas-left"));
-      $("page-indicator").textContent = `Pág. ${state.pdfPage} / ${total}`;
+      $("page-jump-input").value = state.pdfPage;
+      $("page-indicator").textContent = `/ ${total}`;
       $("note-page").placeholder = `Pág. ${state.pdfPage}`;
     } else {
       const left = state.pdfPage % 2 === 0 ? state.pdfPage : state.pdfPage - 1;
       const right = left + 1 <= total ? left + 1 : null;
       $("wrap-left").classList.remove("hidden");
       await renderPdfPage(left, $("canvas-left"));
+      $("page-jump-input").value = left;
       if (right) {
         $("wrap-right").classList.remove("hidden");
         await renderPdfPage(right, $("canvas-right"));
-        $("page-indicator").textContent = `Págs. ${left}–${right} / ${total}`;
+        $("page-indicator").textContent = `–${right} / ${total}`;
       } else {
         $("wrap-right").classList.add("hidden");
-        $("page-indicator").textContent = `Pág. ${left} / ${total}`;
+        $("page-indicator").textContent = `/ ${total}`;
       }
     }
   }
+
+  $("page-jump-input").addEventListener("change", (e) => {
+    if (!state.pdfDoc) return;
+    const p = parseInt(e.target.value, 10);
+    if (!Number.isFinite(p)) return;
+    state.pdfPage = Math.max(1, Math.min(state.pdfDoc.numPages, p));
+    renderPdfSpread();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (state.phase !== "galeradas" || !state.pdfDoc) return;
+    const tag = (e.target && e.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      $("btn-prev-page").click();
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      $("btn-next-page").click();
+    }
+  });
 
   $("btn-prev-page").addEventListener("click", () => {
     if (!state.pdfDoc) return;
@@ -1703,30 +1950,52 @@
     }
   });
 
-  // Comprobación silenciosa de actualizaciones
+  // Comprobación silenciosa de actualizaciones + modal con notas y SHA-256
+  let pendingUpdateInfo = null;
+
+  $("btn-upd-cancel").addEventListener("click", () => $("modal-update").classList.add("hidden"));
+  $("btn-upd-install").addEventListener("click", async () => {
+    if (!pendingUpdateInfo) return;
+    const btn = $("btn-upd-install");
+    btn.disabled = true;
+    btn.textContent = "Descargando y verificando...";
+    $("upd-status").textContent = "Creando backup automático y verificando SHA-256...";
+    try {
+      const res = await api("/api/update/install", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          asset_url: pendingUpdateInfo.asset_url,
+          asset_name: pendingUpdateInfo.asset_name,
+          sha256_url: pendingUpdateInfo.sha256_url || "",
+        }),
+      });
+      $("upd-status").textContent = res.mensaje || "Actualización lista.";
+      showToast(res.mensaje || "Actualización descargada");
+      btn.textContent = "Descargada ✓";
+    } catch (err) {
+      $("upd-status").textContent = err.message;
+      showToast(err.message, true);
+      btn.disabled = false;
+      btn.textContent = "Descargar y actualizar";
+    }
+  });
+
   async function checkUpdates() {
     try {
       const info = await api("/api/update/check");
       if (info && info.disponible && info.asset_url) {
+        pendingUpdateInfo = info;
         const btn = $("btn-update-app");
         btn.textContent = `Actualizar a v${info.ultima}`;
         btn.classList.remove("hidden");
-        btn.onclick = async () => {
-          btn.disabled = true;
-          btn.textContent = "Descargando actualización...";
-          try {
-            const res = await api("/api/update/install", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ asset_url: info.asset_url, asset_name: info.asset_name }),
-            });
-            showToast(res.mensaje || "Actualización descargada");
-            btn.textContent = "Descargada ✓";
-          } catch (err) {
-            showToast(err.message, true);
-            btn.disabled = false;
-            btn.textContent = `Actualizar a v${info.ultima}`;
-          }
+        btn.onclick = () => {
+          $("upd-version-line").textContent = `Versión actual: v${info.actual} → Nueva versión: v${info.ultima}`;
+          $("upd-notes-box").textContent = info.notas || "Mejoras generales y correcciones.";
+          $("upd-status").textContent = "";
+          $("btn-upd-install").disabled = false;
+          $("btn-upd-install").textContent = "Descargar y actualizar";
+          $("modal-update").classList.remove("hidden");
         };
       }
     } catch {}

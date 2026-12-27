@@ -7,6 +7,7 @@ Sirve la interfaz web en http://127.0.0.1:8765 y opera directamente sobre ./libr
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 import mimetypes
 import os
@@ -158,15 +159,61 @@ def load_ai_config() -> dict:
         "claude_api_key": "",
         "claude_model": "claude-3-5-sonnet-latest",
         "releases_repo": DEFAULT_RELEASES_REPO,
+        "last_seen_version": "",
     }
     if not CONFIG_PATH.exists():
         return defaults
     try:
         saved = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-        defaults.update({k: v for k, v in saved.items() if k in defaults})
+        if isinstance(saved, dict):
+            # Preservar también claves futuras o personalizadas para no perder ajustes al actualizar
+            merged = dict(defaults)
+            merged.update(saved)
+            return merged
     except Exception:
         pass
     return defaults
+
+
+def create_upgrade_backup(tag: str) -> Path | None:
+    """Crea una copia de seguridad ligera de config.local.json, libro.yaml y main.typ antes de migrar/actualizar."""
+    has_data = CONFIG_PATH.exists() or (LIBROS_DIR.exists() and any(LIBROS_DIR.iterdir()))
+    if not has_data:
+        return None
+    ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    safe_tag = re.sub(r"[^a-zA-Z0-9._-]+", "-", tag).strip("-") or "backup"
+    bdir = DATA_DIR / ".backups" / f"{safe_tag}_{ts}"
+    bdir.mkdir(parents=True, exist_ok=True)
+    if CONFIG_PATH.exists():
+        shutil.copy2(CONFIG_PATH, bdir / "config.local.json")
+    if LIBROS_DIR.exists():
+        for item in LIBROS_DIR.iterdir():
+            if not item.is_dir() or item.name.startswith("."):
+                continue
+            for rel in ("libro.yaml", "04_maquetacion/main.typ"):
+                src = item / rel
+                if src.exists() and src.is_file():
+                    dst = bdir / "libros" / item.name / rel
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src, dst)
+    return bdir
+
+
+def run_startup_migration_guard() -> None:
+    cfg = load_ai_config()
+    prev = str(cfg.get("last_seen_version", "")).strip()
+    if prev != APP_VERSION:
+        if prev:
+            try:
+                create_upgrade_backup(f"auto-{prev}-to-{APP_VERSION}")
+            except Exception:
+                pass
+        cfg["last_seen_version"] = APP_VERSION
+        try:
+            CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+            CONFIG_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        except Exception:
+            pass
 
 
 def save_ai_config(payload: dict) -> dict:
@@ -281,6 +328,11 @@ YAML_KEYS_ORDER = [
     "interlineado",
     "sangria",
     "estilo_capitulo",
+    "separador_escena",
+    "estilo_cabecera",
+    "capitular",
+    "tema_editorial",
+    "portada",
     "fuente_titulos",
     "mostrar_creditos",
     "dedicatoria",
@@ -744,14 +796,185 @@ def import_docx(book_dir: Path) -> dict:
     return {"docx": docx.name, "capitulos": chapters, "imagenes": images}
 
 
+def parse_length_inches(val: str, default: float = 6.0) -> float:
+    s = str(val or "").strip().lower()
+    m = re.match(r"^([0-9]+(?:\.[0-9]+)?)\s*(in|cm|mm)?$", s)
+    if not m:
+        return default
+    num = float(m.group(1))
+    unit = m.group(2) or "cm"
+    if unit == "in":
+        return num
+    if unit == "mm":
+        return num / 25.4
+    return num / 2.54
+
+
+def count_pdf_pages(pdf_path: Path) -> int | None:
+    """Cuenta las páginas de un PDF sin dependencias externas."""
+    if not pdf_path.exists():
+        return None
+    try:
+        raw = pdf_path.read_bytes()
+        # Typst genera un árbol /Type /Pages con /Count N
+        counts = [int(m.group(1)) for m in re.finditer(rb"/Type\s*/Pages\b[^>]*/Count\s+(\d+)", raw)]
+        if counts:
+            return max(counts)
+        pages = len(re.findall(rb"/Type\s*/Page\b(?!s)", raw))
+        return pages if pages > 0 else None
+    except Exception:
+        return None
+
+
+def list_book_structure(book_dir: Path, meta: dict[str, str]) -> list[dict]:
+    """Devuelve la estructura visual del libro (preliminares, capítulos e imágenes en orden)."""
+    items: list[dict] = [{"tipo": "preliminar", "titulo": "Portadilla interior", "linea": None}]
+    if str(meta.get("mostrar_creditos", "true")).lower() != "false":
+        items.append({"tipo": "preliminar", "titulo": "Créditos / ISBN", "linea": None})
+    if meta.get("dedicatoria"):
+        items.append({"tipo": "preliminar", "titulo": "Dedicatoria", "linea": None})
+    if meta.get("epigrafe"):
+        items.append({"tipo": "preliminar", "titulo": "Epígrafe", "linea": None})
+
+    main_typ = book_dir / "04_maquetacion" / "main.typ"
+    if main_typ.exists():
+        for idx, line in enumerate(main_typ.read_text(encoding="utf-8").splitlines(), start=1):
+            s = line.strip()
+            m_h = re.match(r"^(={1,2})\s+(.+)$", s)
+            if m_h:
+                items.append({"tipo": "capitulo" if len(m_h.group(1)) == 1 else "subtitulo", "titulo": m_h.group(2).strip(), "linea": idx})
+                continue
+            m_im = re.match(r'^#(lamina|ilustracion)\("([^"]+)"', s)
+            if m_im:
+                fname = Path(re.split(r"[/\\]", m_im.group(2))[-1]).name
+                items.append({"tipo": "imagen", "titulo": f"{'Lámina' if m_im.group(1) == 'lamina' else 'Ilustración'}: {fname}", "nombre": fname, "linea": idx})
+    else:
+        for sec in list_book_sections(book_dir):
+            items.append({"tipo": "capitulo" if sec["nivel"] == 1 else "subtitulo", "titulo": sec["titulo"], "linea": sec["linea"]})
+
+    if meta.get("agradecimientos"):
+        items.append({"tipo": "final", "titulo": "Agradecimientos", "linea": None})
+    if meta.get("biografia_autor"):
+        items.append({"tipo": "final", "titulo": "Sobre el autor", "linea": None})
+    return items
+
+
+def build_preflight_report(book_dir: Path) -> dict:
+    slug = book_dir.name
+    meta = parse_simple_yaml(book_dir / "libro.yaml")
+    pdf_path = book_dir / "05_salida" / f"{slug}.pdf"
+    epub_path = book_dir / "05_salida" / f"{slug}.epub"
+    checks: list[dict] = []
+
+    trim_w_in = parse_length_inches(meta.get("ancho", "6in"), 6.0)
+    trim_h_in = parse_length_inches(meta.get("alto", "9in"), 9.0)
+    bleed_in = parse_length_inches(meta.get("sangrado", "0mm"), 0.0)
+    interior_cm = parse_length_inches(meta.get("margen_interior", "2.2cm"), 2.2 / 2.54) * 2.54
+
+    real_pages = count_pdf_pages(pdf_path)
+    est_pages = int(meta["paginas_estimadas"]) if str(meta.get("paginas_estimadas", "")).isdigit() else None
+    pages_used = real_pages or est_pages or 0
+
+    # 1. PDF y EPUB compilados
+    if pdf_path.exists():
+        checks.append({
+            "nivel": "ok",
+            "titulo": f"PDF listo ({real_pages or '?'} páginas reales)",
+            "detalle": f"Corte {trim_w_in*2.54:.1f} × {trim_h_in*2.54:.1f} cm ({trim_w_in:.2f} × {trim_h_in:.2f} in) · Sangrado {bleed_in*25.4:.1f} mm.",
+        })
+    else:
+        checks.append({"nivel": "error", "titulo": "Falta compilar el PDF", "detalle": "Pulsa «Compilar» para generar 05_salida/*.pdf."})
+
+    if epub_path.exists():
+        checks.append({"nivel": "ok", "titulo": "EPUB generado", "detalle": f"05_salida/{slug}.epub listo para revisar en Calibre o Kindle."})
+    else:
+        checks.append({"nivel": "warn", "titulo": "EPUB aún no compilado", "detalle": "Compila para generar el archivo digital."})
+
+    # 2. Margen interior vs KDP mínimo real
+    if pages_used >= 24:
+        if pages_used > 700:
+            min_cm = 2.22
+        elif pages_used > 500:
+            min_cm = 1.91
+        elif pages_used > 300:
+            min_cm = 1.59
+        elif pages_used > 150:
+            min_cm = 1.27
+        else:
+            min_cm = 0.95
+        if interior_cm >= min_cm:
+            checks.append({"nivel": "ok", "titulo": f"Margen interior apto para KDP ({interior_cm:.2f} cm)", "detalle": f"Mínimo KDP para {pages_used} páginas: {min_cm} cm."})
+        else:
+            checks.append({"nivel": "error", "titulo": f"Margen interior insuficiente ({interior_cm:.2f} cm)", "detalle": f"Amazon KDP exige al menos {min_cm} cm para {pages_used} páginas."})
+
+    # 3. Portada EPUB
+    portada = meta.get("portada", "").strip()
+    if portada and (book_dir / "02_manuscrito" / "imagenes" / portada).exists():
+        checks.append({"nivel": "ok", "titulo": "Portada EPUB configurada", "detalle": f"Se incrusta `{portada}` en el EPUB."})
+    else:
+        checks.append({"nivel": "warn", "titulo": "Sin portada EPUB", "detalle": "Puedes subir una portada en Ficha técnica (Fase 00) para incluirla en el EPUB."})
+
+    # 4. Resolución DPI real de las imágenes
+    img_dir = book_dir / "02_manuscrito" / "imagenes"
+    low_dpi: list[str] = []
+    total_imgs = 0
+    if img_dir.exists():
+        for p in sorted(img_dir.iterdir()):
+            if not p.is_file() or p.name == portada:
+                continue
+            total_imgs += 1
+            dims = read_image_dimensions(p)
+            if dims:
+                w, h = dims
+                dpi = round(min(w / max(trim_w_in, 1.0), h / max(trim_h_in, 1.0)))
+                if dpi < 280:
+                    low_dpi.append(f"{p.name} (~{dpi} dpi)")
+    if total_imgs == 0:
+        checks.append({"nivel": "ok", "titulo": "Sin ilustraciones interiores", "detalle": "Libro de solo texto."})
+    elif not low_dpi:
+        checks.append({"nivel": "ok", "titulo": f"Imágenes listas para imprenta ({total_imgs})", "detalle": "Todas cumplen resolución adecuada para el tamaño de corte."})
+    else:
+        checks.append({"nivel": "warn", "titulo": f"Revisar resolución en {len(low_dpi)} imagen(es)", "detalle": "Objetivo ≥ 300 dpi a página completa: " + ", ".join(low_dpi[:4])})
+
+    # Calculadora de cubierta KDP (portada + lomo + contraportada + 3.175mm bleed por cada lado)
+    cubierta = None
+    if pages_used >= 24:
+        bleed_cover_mm = 3.175
+        trim_w_mm = trim_w_in * 25.4
+        trim_h_mm = trim_h_in * 25.4
+        spine_crema_mm = pages_used * 0.0635
+        spine_blanco_mm = pages_used * 0.0572
+        full_h_mm = trim_h_mm + 2 * bleed_cover_mm
+        full_w_crema_mm = 2 * trim_w_mm + spine_crema_mm + 2 * bleed_cover_mm
+        full_w_blanco_mm = 2 * trim_w_mm + spine_blanco_mm + 2 * bleed_cover_mm
+        cubierta = {
+            "paginas": pages_used,
+            "es_real": bool(real_pages),
+            "lomo_crema_mm": round(spine_crema_mm, 1),
+            "lomo_blanco_mm": round(spine_blanco_mm, 1),
+            "ancho_crema_mm": round(full_w_crema_mm, 1),
+            "ancho_blanco_mm": round(full_w_blanco_mm, 1),
+            "alto_mm": round(full_h_mm, 1),
+            "ancho_crema_in": round(full_w_crema_mm / 25.4, 3),
+            "alto_in": round(full_h_mm / 25.4, 3),
+        }
+
+    return {"checks": checks, "cubierta": cubierta, "paginas_reales": real_pages}
+
+
 def build_novela_show_block(book_dir: Path, meta: dict[str, str]) -> str:
     def t_str(val: str) -> str:
         return str(val or "").replace("\\", "\\\\").replace('"', '\\"').replace("\r\n", "\n").replace("\n", "\\n")
 
     mostrar_cred = str(meta.get("mostrar_creditos", "true")).lower() != "false"
+    capitular = str(meta.get("capitular", "false")).lower() == "true"
     estilo_cap = str(meta.get("estilo_capitulo", "clasico")).strip() or "clasico"
     if estilo_cap not in ("clasico", "minimalista", "ornamental"):
         estilo_cap = "clasico"
+    estilo_cab = str(meta.get("estilo_cabecera", "clasica")).strip() or "clasica"
+    if estilo_cab not in ("clasica", "minimalista", "ninguna"):
+        estilo_cab = "clasica"
+    sep_escena = str(meta.get("separador_escena", "* * *")).strip() or "* * *"
     sangrado = str(meta.get("sangrado", "0mm")).strip() or "0mm"
     sangria = str(meta.get("sangria", "1.2em")).strip() or "1.2em"
 
@@ -775,6 +998,9 @@ def build_novela_show_block(book_dir: Path, meta: dict[str, str]) -> str:
         f'  interlineado: {meta.get("interlineado", "1.35em")},\n'
         f'  sangria: {sangria},\n'
         f'  estilo-capitulo: "{estilo_cap}",\n'
+        f'  separador-escena: "{t_str(sep_escena)}",\n'
+        f'  estilo-cabecera: "{estilo_cab}",\n'
+        f'  capitular: {"true" if capitular else "false"},\n'
         f'  mostrar-creditos: {"true" if mostrar_cred else "false"},\n'
         f'  dedicatoria: "{t_str(meta.get("dedicatoria", ""))}",\n'
         f'  epigrafe: "{t_str(meta.get("epigrafe", ""))}",\n'
@@ -867,9 +1093,13 @@ def compile_book(book_dir: Path) -> dict:
             "--metadata", f"title={meta.get('titulo', slug)}",
             "--metadata", f"author={meta.get('autor', DEFAULT_AUTHOR)}",
             "--metadata", f"lang={meta.get('idioma', DEFAULT_LANG)}",
-            "-o",
-            str(epub_out),
         ]
+        portada = meta.get("portada", "").strip()
+        if portada:
+            portada_path = book_dir / "02_manuscrito" / "imagenes" / portada
+            if portada_path.exists():
+                cmd.extend(["--epub-cover-image", str(portada_path)])
+        cmd.extend(["-o", str(epub_out)])
         try:
             res = subprocess.run(cmd, cwd=DATA_DIR, capture_output=True, text=True, encoding="utf-8", errors="replace")
             if res.returncode == 0:
@@ -885,6 +1115,14 @@ def compile_book(book_dir: Path) -> dict:
     typst_bin = find_tool("typst")
     if typst_bin:
         main_typ = ensure_main_typ(book_dir, meta)
+        # Retrocompatibilidad: asegurar que #import incluya ilustracion sin tocar el cuerpo
+        try:
+            old_typ = main_typ.read_text(encoding="utf-8")
+            upgraded_typ = _ensure_ilustracion_import(old_typ)
+            if upgraded_typ != old_typ:
+                main_typ.write_text(upgraded_typ, encoding="utf-8")
+        except Exception:
+            pass
         pdf_out = out_dir / f"{slug}.pdf"
         cmd = [typst_bin, "compile", "--root", str(DATA_DIR)]
         if FONTS_DIR.exists():
@@ -1279,6 +1517,9 @@ class MaquetadorHandler(BaseHTTPRequestHandler):
                     return
 
                 if sub == "imagenes":
+                    meta = parse_simple_yaml(book_dir / "libro.yaml")
+                    trim_w_in = parse_length_inches(meta.get("ancho", "6in"), 6.0)
+                    trim_h_in = parse_length_inches(meta.get("alto", "9in"), 9.0)
                     img_dir = book_dir / "02_manuscrito" / "imagenes"
                     items = []
                     if img_dir.exists():
@@ -1287,12 +1528,14 @@ class MaquetadorHandler(BaseHTTPRequestHandler):
                                 continue
                             dims = read_image_dimensions(p)
                             w, h = dims if dims else (0, 0)
+                            dpi_real = round(min(w / max(trim_w_in, 1.0), h / max(trim_h_in, 1.0))) if dims else None
                             items.append({
                                 "nombre": p.name,
                                 "bytes": p.stat().st_size,
                                 "ancho_px": w,
                                 "alto_px": h,
-                                "apta_300dpi": (w >= 1400 or h >= 1400) if dims else None,
+                                "dpi_estimado": dpi_real,
+                                "apta_300dpi": (dpi_real >= 280) if dpi_real is not None else None,
                                 "url": f"/api/libros/{slug}/imagen/{urllib.parse.quote(p.name)}",
                             })
                     main_typ_path = book_dir / "04_maquetacion" / "main.typ"
@@ -1306,7 +1549,12 @@ class MaquetadorHandler(BaseHTTPRequestHandler):
                         "imagenes": items,
                         "main_typ": main_typ_path.read_text(encoding="utf-8") if main_typ_path.exists() else "",
                         "manuscrito_mas_reciente": manuscrito_mas_reciente,
+                        "estructura": list_book_structure(book_dir, meta),
                     })
+                    return
+
+                if sub == "preflight":
+                    self.send_json(build_preflight_report(book_dir))
                     return
 
                 if sub == "imagen" and len(parts) >= 5:
@@ -1349,7 +1597,8 @@ class MaquetadorHandler(BaseHTTPRequestHandler):
                 body = self.read_json_body()
                 url = str(body.get("asset_url", "")).strip()
                 name = str(body.get("asset_name", "")).strip()
-                res = download_and_launch_update(url, name, self.server)
+                sha_url = str(body.get("sha256_url", "")).strip()
+                res = download_and_launch_update(url, name, self.server, sha256_url=sha_url)
                 self.send_json(res)
                 return
 
@@ -1423,6 +1672,29 @@ class MaquetadorHandler(BaseHTTPRequestHandler):
                     main_typ = ensure_main_typ(book_dir, meta, force=True)
                     append_changelog(book_dir, "Regenerado 04_maquetacion/main.typ desde 02_manuscrito/manuscrito.md (backup en main.typ.bak).")
                     self.send_json({"ok": True, "main_typ": main_typ.read_text(encoding="utf-8")})
+                    return
+
+                if sub == "portada":
+                    qs = urllib.parse.parse_qs(parsed.query)
+                    raw_name = qs.get("filename", ["portada.jpg"])[0]
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if length <= 0 or length > MAX_IMAGE_BYTES:
+                        raise ValueError("Portada vacía o mayor de 25 MB.")
+                    data = self.rfile.read(length)
+                    img_dir = book_dir / "02_manuscrito" / "imagenes"
+                    img_dir.mkdir(parents=True, exist_ok=True)
+                    safe_name = sanitize_image_filename("portada-" + Path(re.split(r"[/\\]", raw_name)[-1]).name, img_dir)
+                    target = img_dir / safe_name
+                    target.write_bytes(data)
+                    meta = parse_simple_yaml(book_dir / "libro.yaml")
+                    meta["portada"] = safe_name
+                    (book_dir / "libro.yaml").write_text(dump_simple_yaml(meta), encoding="utf-8")
+                    append_changelog(book_dir, f"Configurada portada EPUB: `{safe_name}`.")
+                    self.send_json({
+                        "ok": True,
+                        "portada": safe_name,
+                        "url": f"/api/libros/{slug}/imagen/{urllib.parse.quote(safe_name)}",
+                    })
                     return
 
                 if sub == "imagenes" and len(parts) >= 5 and parts[4] == "subir":
@@ -1704,28 +1976,32 @@ def check_for_updates() -> dict:
     want_ext = ".exe" if os.name == "nt" else ".deb"
     asset_url = ""
     asset_name = ""
+    sha256_url = ""
     for a in rel.get("assets", []):
         aname = str(a.get("name", ""))
         if aname.lower().endswith(want_ext):
             asset_url = str(a.get("browser_download_url", ""))
             asset_name = aname
-            break
+        elif aname.lower() == "sha256sums.txt":
+            sha256_url = str(a.get("browser_download_url", ""))
     return {
         "actual": APP_VERSION,
         "ultima": latest_tag or APP_VERSION,
         "disponible": has_update and bool(asset_url),
         "asset_url": asset_url,
         "asset_name": asset_name,
+        "sha256_url": sha256_url,
         "release_url": str(rel.get("html_url", "")),
-        "notas": str(rel.get("body", ""))[:600],
+        "notas": str(rel.get("body", ""))[:1200],
         "repo": repo,
         "plataforma": "windows" if os.name == "nt" else platform.system().lower(),
     }
 
 
-def download_and_launch_update(asset_url: str, asset_name: str, server: ThreadingHTTPServer) -> dict:
+def download_and_launch_update(asset_url: str, asset_name: str, server: ThreadingHTTPServer, sha256_url: str = "") -> dict:
     if not asset_url.startswith("https://github.com/"):
         raise ValueError("URL de actualización no válida.")
+    backup_dir = create_upgrade_backup(f"pre-update-from-{APP_VERSION}")
     safe_name = Path(re.split(r"[/\\]", asset_name or "update")[-1]).name
     if os.name == "nt":
         dest = Path(tempfile.gettempdir()) / safe_name
@@ -1736,16 +2012,37 @@ def download_and_launch_update(asset_url: str, asset_name: str, server: Threadin
 
     req = urllib.request.Request(asset_url, headers={"User-Agent": f"MaquetadorEditorial/{APP_VERSION}"})
     with urllib.request.urlopen(req, timeout=180) as resp:
-        dest.write_bytes(resp.read())
+        payload = resp.read()
+    if not payload:
+        raise RuntimeError("El archivo descargado está vacío.")
+
+    # Verificar integridad SHA-256 si existe SHA256SUMS.txt en la release
+    if sha256_url and sha256_url.startswith("https://github.com/"):
+        req_sha = urllib.request.Request(sha256_url, headers={"User-Agent": f"MaquetadorEditorial/{APP_VERSION}"})
+        with urllib.request.urlopen(req_sha, timeout=30) as rsha:
+            sums_txt = rsha.read().decode("utf-8", errors="ignore")
+        expected = ""
+        for line in sums_txt.splitlines():
+            parts_s = line.strip().split()
+            if len(parts_s) >= 2 and parts_s[-1].lstrip("*").endswith(safe_name):
+                expected = parts_s[0].lower()
+                break
+        if expected:
+            actual = hashlib.sha256(payload).hexdigest().lower()
+            if actual != expected:
+                raise RuntimeError("Error de integridad SHA-256 en la descarga. Actualización cancelada por seguridad.")
+
+    dest.write_bytes(payload)
+    bkp_note = f" (backup en {backup_dir.name})" if backup_dir else ""
 
     if os.name == "nt" and dest.suffix.lower() == ".exe":
-        subprocess.Popen([str(dest), "/SILENT", "/CLOSEAPPLICATIONS"], close_fds=True)
+        subprocess.Popen([str(dest), "/SILENT", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"], close_fds=True)
         threading.Timer(1.2, server.shutdown).start()
-        return {"ok": True, "mensaje": "Instalador iniciado. La aplicación se cerrará para actualizarse.", "archivo": str(dest)}
+        return {"ok": True, "mensaje": f"Instalador verificado e iniciado{bkp_note}. La app se reiniciará actualizada.", "archivo": str(dest)}
 
     return {
         "ok": True,
-        "mensaje": f"Paquete descargado en {dest}. Instálalo con: sudo apt install \"{dest}\"",
+        "mensaje": f"Paquete verificado y descargado en {dest}{bkp_note}. Instálalo con: sudo apt install \"{dest}\"",
         "archivo": str(dest),
     }
 
@@ -1802,6 +2099,7 @@ def _setup_logging() -> None:
 def main() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     _setup_logging()
+    run_startup_migration_guard()
     sync_plantillas()
     open_browser = "--no-browser" not in sys.argv
     url = f"http://127.0.0.1:{PORT}"

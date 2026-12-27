@@ -154,6 +154,22 @@
               </div>
             </div>
 
+            <div class="info-box" style="margin-top:12px">
+              <div class="preset-head" style="margin-bottom:6px">
+                <span class="mono-label">Portada para EPUB (opcional)</span>
+                <label for="f-portada-input" class="link-btn mono-label accent" style="cursor:pointer">Subir portada</label>
+                <input id="f-portada-input" type="file" accept=".png,.jpg,.jpeg,.webp" class="sr-only" />
+              </div>
+              <div id="f-portada-preview" class="img-preview-mini hidden" style="margin-bottom:0">
+                <img id="f-portada-img" src="" alt="Portada EPUB" />
+                <div>
+                  <strong id="f-portada-name">—</strong>
+                  <div class="mono-meta">Se incrusta automáticamente al compilar el EPUB.</div>
+                </div>
+              </div>
+              <div id="f-portada-empty" class="body-muted" style="font-size:12px;margin:0">Ninguna portada subida todavía (recomendado JPG/PNG vertical, ej. 1600×2560 px).</div>
+            </div>
+
             <details class="guide-details" style="margin-top:14px">
               <summary class="mono-label">Páginas preliminares y finales (opcional)</summary>
               <div style="margin-top:12px">
@@ -182,6 +198,28 @@
           </div>
 
           <div class="split-col col-presets">
+            <!-- 0. Temas editoriales en 1 clic -->
+            <div class="preset-group">
+              <div class="preset-head">
+                <span class="mono-label accent">Temas editoriales en 1 clic</span>
+                <span class="mono-meta">Ajuste rápido completo</span>
+              </div>
+              <div class="preset-grid cols-4" id="preset-tema">
+                <button type="button" class="preset-card" data-tema="clasica">
+                  <strong>Novela Clásica</strong><span>EB Garamond · * * *</span>
+                </button>
+                <button type="button" class="preset-card" data-tema="fantasia">
+                  <strong>Fantasía / Histórica</strong><span>Ornamental · — ❖ —</span>
+                </button>
+                <button type="button" class="preset-card" data-tema="contemporanea">
+                  <strong>Contemporánea</strong><span>Minimalista · Línea</span>
+                </button>
+                <button type="button" class="preset-card" data-tema="thriller">
+                  <strong>Thriller / Ágil</strong><span>Limpio · ✦ · Sin sangría</span>
+                </button>
+              </div>
+            </div>
+
             <!-- 1. Plataforma y corte -->
             <div class="preset-group">
               <div class="preset-head">
@@ -309,6 +347,27 @@
                   <button type="button" class="seg-btn" data-sangria="0em">Sin sangría</button>
                 </div>
               </div>
+              <div class="preset-head" style="margin-top:10px">
+                <span class="mono-meta">Separador de escenas</span>
+                <div class="seg-group" id="preset-escena">
+                  <button type="button" class="seg-btn active" data-sep="* * *">* * *</button>
+                  <button type="button" class="seg-btn" data-sep="✦">✦</button>
+                  <button type="button" class="seg-btn" data-sep="— ❖ —">— ❖ —</button>
+                  <button type="button" class="seg-btn" data-sep="linea">Línea</button>
+                </div>
+              </div>
+              <div class="preset-head" style="margin-top:10px">
+                <span class="mono-meta">Cabeceras y numeración</span>
+                <div class="seg-group" id="preset-cabecera">
+                  <button type="button" class="seg-btn active" data-cab="clasica">Clásica</button>
+                  <button type="button" class="seg-btn" data-cab="minimalista">Minimalista</button>
+                  <button type="button" class="seg-btn" data-cab="ninguna">Sin cabeceras</button>
+                </div>
+              </div>
+              <label class="checkbox-row" style="margin-top:10px">
+                <input id="f-capitular" type="checkbox" class="rev-check" />
+                <span>Añadir ornamento de apertura tras cada título de capítulo</span>
+              </label>
             </div>
 
             <!-- Muestra tipográfica en vivo -->
@@ -428,7 +487,13 @@
 
         <div class="split-grid">
           <div class="split-col col-meta">
-            <div class="preset-head" style="margin-bottom:12px">
+            <div class="preset-head" style="margin-bottom:8px">
+              <span class="mono-label accent">Índice visual del libro</span>
+              <span class="mono-meta">Capítulos e imágenes</span>
+            </div>
+            <div id="book-structure-list" class="structure-list"></div>
+
+            <div class="preset-head" style="margin:18px 0 10px">
               <span class="mono-label">Imágenes en 02_manuscrito/imagenes/</span>
               <button type="button" id="btn-open-img-folder" class="link-btn mono-label accent">Abrir carpeta</button>
             </div>
@@ -447,16 +512,33 @@
               </div>
               <button type="button" id="btn-sync-from-md" class="btn btn-ink btn-sm">Sincronizar desde manuscrito</button>
             </div>
-            <div class="preset-head">
-              <span class="mono-label">04_maquetacion/main.typ</span>
-              <div class="quick-typ-bar" id="quick-typ-bar">
+
+            <div class="preset-head" style="margin-bottom:12px">
+              <div class="seg-group" id="maq-mode-tabs">
+                <button type="button" class="seg-btn active" data-maq-tab="preview">Vista previa del libro</button>
+                <button type="button" class="seg-btn" data-maq-tab="code">Código Typst (avanzado)</button>
+              </div>
+              <div id="maq-preview-nav" class="seg-group">
+                <button type="button" id="btn-mprev-prev" class="seg-btn">‹</button>
+                <span id="mprev-indicator" class="seg-label mono-meta">Pág. —</span>
+                <button type="button" id="btn-mprev-next" class="seg-btn">›</button>
+              </div>
+              <div class="quick-typ-bar hidden" id="quick-typ-bar">
                 <button type="button" class="seg-btn" data-ins="\n\n= Nuevo capítulo\n\n">+ Capítulo</button>
                 <button type="button" class="seg-btn" data-ins="\n\n== Subtítulo\n\n">+ Subtítulo</button>
                 <button type="button" class="seg-btn" data-ins="\n\n#escena\n\n">+ Escena</button>
                 <button type="button" class="seg-btn" data-ins="\n\n#pagebreak()\n\n">+ Salto pág.</button>
               </div>
             </div>
-            <textarea id="main-typ-editor" class="code-editor" spellcheck="false" placeholder="Pulsa «Compilar PDF + EPUB» para generar un main.typ inicial a partir de manuscrito.md o escríbelo aquí."></textarea>
+
+            <div id="maq-preview-pane" class="maq-preview-pane">
+              <div id="mprev-empty" class="body-muted" style="padding:36px 20px;text-align:center">
+                Pulsa <strong>«Compilar PDF + EPUB»</strong> arriba para ver la vista previa visual de tu libro aquí.
+              </div>
+              <canvas id="mprev-canvas" class="hidden"></canvas>
+            </div>
+
+            <textarea id="main-typ-editor" class="code-editor hidden" spellcheck="false" placeholder="Pulsa «Compilar PDF + EPUB» para generar un main.typ inicial a partir de manuscrito.md o escríbelo aquí."></textarea>
           </div>
         </div>
       </section>
@@ -469,9 +551,10 @@
               <div id="pdf-meta-bar" class="mono-meta">—</div>
               <div class="pdf-controls">
                 <div class="seg-group">
-                  <button id="btn-prev-page" class="seg-btn" title="Página anterior">‹</button>
-                  <span id="page-indicator" class="seg-label mono-meta">Págs. —</span>
-                  <button id="btn-next-page" class="seg-btn" title="Página siguiente">›</button>
+                  <button id="btn-prev-page" class="seg-btn" title="Página anterior (←)">‹</button>
+                  <input id="page-jump-input" type="number" min="1" class="page-jump-input" title="Ir a página" />
+                  <span id="page-indicator" class="seg-label mono-meta">/ —</span>
+                  <button id="btn-next-page" class="seg-btn" title="Página siguiente (→)">›</button>
                 </div>
                 <div class="seg-group">
                   <button id="btn-zoom-out" class="seg-btn" title="Reducir">−</button>
@@ -508,28 +591,38 @@
 
           <aside class="notes-pane">
             <div class="notes-header">
-              <h2 class="display-md">Notas de galeradas</h2>
+              <div class="seg-group" id="gal-side-tabs">
+                <button type="button" class="seg-btn active" data-gtab="notas">Notas</button>
+                <button type="button" class="seg-btn" data-gtab="preflight">Pre-flight KDP</button>
+              </div>
               <span id="notes-count" class="mono-meta">0 ACTIVAS</span>
             </div>
 
-            <form id="note-form" class="note-form">
-              <div class="note-form-top">
-                <input id="note-page" type="text" class="page-input" placeholder="Pág." required />
-                <div class="cat-grid" id="note-cats">
-                  <button type="button" class="cat-btn active" data-cat="Viuda/Huérfana">Viuda/Huérfana</button>
-                  <button type="button" class="cat-btn" data-cat="Mapa">Mapa</button>
-                  <button type="button" class="cat-btn" data-cat="Salto">Salto</button>
-                  <button type="button" class="cat-btn" data-cat="Errata">Errata</button>
+            <div id="gal-tab-notas" style="display:flex;flex-direction:column;flex:1;min-height:0">
+              <form id="note-form" class="note-form">
+                <div class="note-form-top">
+                  <input id="note-page" type="text" class="page-input" placeholder="Pág." required />
+                  <div class="cat-grid" id="note-cats">
+                    <button type="button" class="cat-btn active" data-cat="Viuda/Huérfana">Viuda/Huérfana</button>
+                    <button type="button" class="cat-btn" data-cat="Mapa">Mapa</button>
+                    <button type="button" class="cat-btn" data-cat="Salto">Salto</button>
+                    <button type="button" class="cat-btn" data-cat="Errata">Errata</button>
+                  </div>
                 </div>
+                <textarea id="note-text" rows="2" placeholder="Describe el ajuste tipográfico..." required></textarea>
+                <button type="submit" class="btn btn-ink btn-full">Añadir nota</button>
+              </form>
+
+              <div id="notes-list" class="notes-list"></div>
+
+              <div class="notes-footer">
+                <button id="btn-save-notes" class="btn btn-vermilion btn-full">Guardar notas</button>
               </div>
-              <textarea id="note-text" rows="2" placeholder="Describe el ajuste tipográfico..." required></textarea>
-              <button type="submit" class="btn btn-ink btn-full">Añadir nota</button>
-            </form>
+            </div>
 
-            <div id="notes-list" class="notes-list"></div>
-
-            <div class="notes-footer">
-              <button id="btn-save-notes" class="btn btn-vermilion btn-full">Guardar notas</button>
+            <div id="gal-tab-preflight" class="preflight-pane hidden">
+              <div id="preflight-checks" class="preflight-checks"></div>
+              <div id="preflight-cover" class="cover-calc-box hidden"></div>
             </div>
           </aside>
         </div>
@@ -759,6 +852,22 @@
       <div class="modal-actions">
         <button type="button" id="btn-check-updates-manual" class="btn btn-outline btn-sm">Buscar actualizaciones</button>
         <button type="button" id="btn-files-close" class="btn btn-ink btn-sm">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Confirmación de actualización -->
+  <div id="modal-update" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-upd-title">
+    <div class="modal-box" style="max-width:500px">
+      <div class="mono-label accent">Actualización disponible</div>
+      <h2 id="modal-upd-title" class="display-md">Nueva versión lista</h2>
+      <p id="upd-version-line" class="mono-meta" style="margin-top:6px"></p>
+      <p class="body-muted" style="margin-top:8px">Tus libros, imágenes y configuración <strong>no se borran</strong>. Antes de instalar se crea automáticamente una copia de seguridad en <code>.backups/</code> y se verifica el SHA-256.</p>
+      <pre id="upd-notes-box" class="code-preview" style="margin-top:12px;max-height:200px;font-size:11.5px"></pre>
+      <div id="upd-status" class="mono-meta" style="min-height:18px;margin-top:8px"></div>
+      <div class="modal-actions">
+        <button type="button" id="btn-upd-cancel" class="btn btn-outline btn-sm">Más tarde</button>
+        <button type="button" id="btn-upd-install" class="btn btn-vermilion btn-sm">Descargar y actualizar</button>
       </div>
     </div>
   </div>
