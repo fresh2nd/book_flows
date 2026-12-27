@@ -43,7 +43,7 @@ cp "$ROOT_DIR/ui/favicon.svg" "$BUILD_ROOT/usr/share/icons/hicolor/scalable/apps
 cat > "$BUILD_ROOT/usr/share/applications/$PKG_NAME.desktop" <<EOF
 [Desktop Entry]
 Name=Maquetia
-Comment=Estudio de maquetación editorial de novelas a PDF (Typst) y EPUB (Pandoc)
+Comment=Tu taller de libros para PDF (KDP / imprenta) y EPUB
 Exec=/usr/bin/$PKG_NAME
 Icon=$PKG_NAME
 Terminal=false
