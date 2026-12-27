@@ -76,20 +76,20 @@ jobs:
           mkdir -p packaging/bin packaging/fonts
 
           # Typst Linux
-          curl -fsSL "https://github.com/typst/typst/releases/download/v${TYPST_VERSION}/typst-x86_64-unknown-linux-musl.tar.xz" -o typst.tar.xz
+          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "https://github.com/typst/typst/releases/download/v${TYPST_VERSION}/typst-x86_64-unknown-linux-musl.tar.xz" -o typst.tar.xz
           tar -xf typst.tar.xz
           cp typst-*/typst packaging/bin/typst
           chmod +x packaging/bin/typst
 
           # Pandoc Linux
-          curl -fsSL "https://github.com/jgm/pandoc/releases/download/${PANDOC_VERSION}/pandoc-${PANDOC_VERSION}-linux-amd64.tar.gz" -o pandoc.tar.gz
+          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "https://github.com/jgm/pandoc/releases/download/${PANDOC_VERSION}/pandoc-${PANDOC_VERSION}-linux-amd64.tar.gz" -o pandoc.tar.gz
           tar -xzf pandoc.tar.gz
           cp pandoc-*/bin/pandoc packaging/bin/pandoc
           chmod +x packaging/bin/pandoc
 
           # Fuentes EB Garamond (OFL - variable fonts)
-          curl -fsSL "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond%5Bwght%5D.ttf" -o "packaging/fonts/EBGaramond-Variable.ttf"
-          curl -fsSL "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond-Italic%5Bwght%5D.ttf" -o "packaging/fonts/EBGaramond-Italic-Variable.ttf"
+          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond%5Bwght%5D.ttf" -o "packaging/fonts/EBGaramond-Variable.ttf"
+          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond-Italic%5Bwght%5D.ttf" -o "packaging/fonts/EBGaramond-Italic-Variable.ttf"
 
       - name: Compilar ejecutable y paquete .deb
         run: |
