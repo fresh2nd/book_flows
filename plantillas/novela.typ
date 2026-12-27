@@ -1,11 +1,15 @@
-// Plantilla base Typst para novela con mapas e ilustraciones
+// Plantilla base Typst para novela con mapas e ilustraciones (KDP e imprenta)
 
 #let novela(
   titulo: "Título",
   subtitulo: "",
   autor: "Autor",
+  editorial: "",
+  isbn-papel: "",
+  fecha-publicacion: "",
   ancho: 15cm,
   alto: 23cm,
+  sangrado: 0mm,
   margen-interior: 2.2cm,
   margen-exterior: 1.8cm,
   margen-superior: 2.0cm,
@@ -13,6 +17,13 @@
   fuente-cuerpo: "Libertinus Serif",
   tamano-cuerpo: 10.5pt,
   interlineado: 1.35em,
+  sangria: 1.2em,
+  estilo-capitulo: "clasico",
+  mostrar-creditos: true,
+  dedicatoria: "",
+  epigrafe: "",
+  agradecimientos: "",
+  biografia-autor: "",
   body,
 ) = {
   set document(title: titulo, author: autor)
@@ -23,14 +34,15 @@
     hyphenate: true,
   )
 
+  // En KDP/imprenta el sangrado (bleed) se añade a los 3 bordes exteriores (ext, sup, inf)
   set page(
-    width: ancho,
-    height: alto,
+    width: ancho + sangrado,
+    height: alto + 2 * sangrado,
     margin: (
       inside: margen-interior,
-      outside: margen-exterior,
-      top: margen-superior,
-      bottom: margen-inferior,
+      outside: margen-exterior + sangrado,
+      top: margen-superior + sangrado,
+      bottom: margen-inferior + sangrado,
     ),
     header: context {
       let p = counter(page).get().first()
@@ -57,45 +69,144 @@
   set par(
     justify: true,
     leading: interlineado,
-    first-line-indent: 1.2em,
+    first-line-indent: sangria,
   )
 
   show heading.where(level: 1): it => {
     pagebreak(to: "odd", weak: true)
-    v(3.5cm)
-    align(center)[
-      #text(size: 18pt, weight: "semibold")[#it.body]
-    ]
-    v(1.8cm)
+    if estilo-capitulo == "minimalista" {
+      v(2.6cm)
+      align(left)[
+        #text(size: 16pt, weight: "medium", tracking: 0.04em)[#it.body]
+        #v(0.25cm)
+        #line(length: 2.2cm, stroke: 0.5pt + luma(130))
+      ]
+      v(1.4cm)
+    } else if estilo-capitulo == "ornamental" {
+      v(3.2cm)
+      align(center)[
+        #text(size: 10pt, fill: luma(110))[✦]
+        #v(0.35cm)
+        #text(size: 19pt, weight: "semibold")[#it.body]
+        #v(0.35cm)
+        #line(length: 3.4cm, stroke: 0.5pt + luma(140))
+      ]
+      v(1.6cm)
+    } else {
+      v(3.5cm)
+      align(center)[
+        #text(size: 18pt, weight: "semibold")[#it.body]
+      ]
+      v(1.8cm)
+    }
   }
 
-  // Portadilla interior
-  align(center + horizon)[
-    #text(size: 24pt, weight: "bold")[#titulo]
-    #if subtitulo != "" [
-      #v(0.5cm)
-      #text(size: 13pt, style: "italic")[#subtitulo]
+  // Portadilla interior (sin numeración ni cabecera)
+  page(header: none, footer: none)[
+    #align(center + horizon)[
+      #text(size: 24pt, weight: "bold")[#titulo]
+      #if subtitulo != "" [
+        #v(0.5cm)
+        #text(size: 13pt, style: "italic")[#subtitulo]
+      ]
+      #v(2cm)
+      #text(size: 13pt)[#autor]
     ]
-    #v(2cm)
-    #text(size: 13pt)[#autor]
   ]
-  pagebreak(to: "odd")
 
+  // Página de créditos / copyright (verso de portadilla)
+  if mostrar-creditos {
+    page(header: none, footer: none)[
+      #align(bottom + left)[
+        #set par(justify: false, first-line-indent: 0pt, leading: 0.7em)
+        #set text(size: 8.5pt, fill: luma(70))
+        *#titulo* \
+        #if subtitulo != "" [#subtitulo \ ]
+        © #if fecha-publicacion != "" [#fecha-publicacion ] #autor \
+        #if editorial != "" [#editorial \ ]
+        #if isbn-papel != "" [ISBN: #isbn-papel \ ]
+        #v(0.5em)
+        Todos los derechos reservados. Queda prohibida la reproducción total o parcial de esta obra sin autorización escrita del titular de los derechos.
+      ]
+    ]
+  }
+
+  // Dedicatoria opcional (página impar)
+  if dedicatoria != "" {
+    pagebreak(to: "odd", weak: true)
+    page(header: none, footer: none)[
+      #v(35%)
+      #align(right)[
+        #set text(size: 10.5pt, style: "italic")
+        #dedicatoria
+      ]
+    ]
+  }
+
+  // Epígrafe opcional (página impar)
+  if epigrafe != "" {
+    pagebreak(to: "odd", weak: true)
+    page(header: none, footer: none)[
+      #v(35%)
+      #align(right)[
+        #block(width: 72%)[
+          #set par(justify: false, first-line-indent: 0pt)
+          #set text(size: 10pt, style: "italic", fill: luma(55))
+          #epigrafe
+        ]
+      ]
+    ]
+  }
+
+  pagebreak(to: "odd", weak: true)
   counter(page).update(1)
   body
+
+  // Agradecimientos opcionales al final
+  if agradecimientos != "" {
+    heading(level: 1, outlined: false)[Agradecimientos]
+    agradecimientos
+  }
+
+  // Biografía de la autora opcional al final
+  if biografia-autor != "" {
+    heading(level: 1, outlined: false)[Sobre el autor]
+    biografia-autor
+  }
 }
 
-// Helper para mapas o ilustraciones a página completa
-#let lamina(ruta, pie: none) = {
-  pagebreak(weak: true)
-  align(center + horizon)[
-    #image(ruta, width: 100%, height: if pie == none { 100% } else { 90% }, fit: "contain")
-    #if pie != none [
-      #v(0.4cm)
-      #text(size: 8.5pt, style: "italic", fill: luma(90))[#pie]
+// Helper para mapas o ilustraciones a página completa (con opción a sangre completa)
+#let lamina(ruta, pie: none, sangre: false) = {
+  if sangre {
+    page(margin: 0pt, header: none, footer: none)[
+      #image(ruta, width: 100%, height: 100%, fit: "cover")
+    ]
+  } else {
+    pagebreak(weak: true)
+    align(center + horizon)[
+      #image(ruta, width: 100%, height: if pie == none { 100% } else { 90% }, fit: "contain")
+      #if pie != none [
+        #v(0.4cm)
+        #text(size: 8.5pt, style: "italic", fill: luma(90))[#pie]
+      ]
+    ]
+    pagebreak(weak: true)
+  }
+}
+
+// Helper para ilustraciones en bloque dentro del flujo de texto
+#let ilustracion(ruta, ancho: 80%, pie: none) = {
+  v(0.7em)
+  block(breakable: false, width: 100%)[
+    #align(center)[
+      #image(ruta, width: ancho)
+      #if pie != none [
+        #v(0.3cm)
+        #text(size: 8.5pt, style: "italic", fill: luma(90))[#pie]
+      ]
     ]
   ]
-  pagebreak(weak: true)
+  v(0.7em)
 }
 
 // Helper para separador de escenas
