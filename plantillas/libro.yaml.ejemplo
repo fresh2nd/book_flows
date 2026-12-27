@@ -1,0 +1,33 @@
+# Ficha técnica y configuración de maquetación
+titulo: "Título de la Novela"
+subtitulo: ""
+autor: "Nombre del Autor"
+idioma: "es"
+editorial: ""
+isbn_papel: ""
+isbn_ebook: ""
+fecha_publicacion: "2026"
+
+# Formato de impresión (Amazon KDP / Imprenta local)
+# Opciones habituales: "6x9in", "5.5x8.5in", "15x23cm", "14x21cm"
+formato: "15x23cm"
+ancho: "15cm"
+alto: "23cm"
+sangrado: "3mm"         # 0mm si no hay ilustraciones/mapas hasta el borde; 3mm imprenta / 0.125in KDP
+paginas_estimadas: 280  # Ayuda a orientar el margen interior (medianil)
+
+# Márgenes espejo (editorial)
+margen_interior: "2.2cm"
+margen_exterior: "1.8cm"
+margen_superior: "2.0cm"
+margen_inferior: "2.2cm"
+
+# Tipografía principal
+fuente_cuerpo: "Libertinus Serif"
+tamano_cuerpo: "10.5pt"
+interlineado: "1.35em"
+fuente_titulos: "Libertinus Serif"
+
+# Rutas de salida
+salida_pdf: true
+salida_epub: true

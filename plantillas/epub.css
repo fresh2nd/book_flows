@@ -1,0 +1,63 @@
+body {
+  font-family: Georgia, "Libertinus Serif", serif;
+  line-height: 1.5;
+  text-align: justify;
+  margin: 0;
+  padding: 0 2%;
+}
+
+p {
+  margin: 0;
+  text-indent: 1.2em;
+}
+
+h1 + p,
+h2 + p,
+hr + p {
+  text-indent: 0;
+}
+
+h1 {
+  text-align: center;
+  margin-top: 2.5em;
+  margin-bottom: 1.5em;
+  page-break-before: always;
+  font-size: 1.6em;
+  font-weight: 600;
+}
+
+h2 {
+  text-align: center;
+  margin: 1.5em 0 1em;
+  font-size: 1.25em;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1em auto;
+}
+
+figure {
+  text-align: center;
+  margin: 1.2em 0;
+  page-break-inside: avoid;
+}
+
+figcaption {
+  font-size: 0.85em;
+  font-style: italic;
+  margin-top: 0.4em;
+}
+
+hr {
+  border: none;
+  text-align: center;
+  margin: 1.5em 0;
+}
+
+hr::after {
+  content: "* * *";
+  letter-spacing: 0.4em;
+}

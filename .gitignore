@@ -1,0 +1,13 @@
+# Environment & Secret files
+.env
+.env.local
+*.env
+!.env.example
+
+# Operating System & IDE files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
