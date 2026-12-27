@@ -112,6 +112,12 @@ jobs:
           path: release-assets
           merge-multiple: true
 
+      - name: Generar SHA256SUMS.txt
+        run: |
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
       - name: Publicar GitHub Release
         uses: softprops/action-gh-release@v2
         with:
