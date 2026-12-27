@@ -33,3 +33,9 @@ libros/*/05_salida/*
 Desktop.ini
 ._*
 
+# Empaquetado e instaladores
+build/
+dist/
+packaging/bin/
+packaging/fonts/
+
