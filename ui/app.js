@@ -724,9 +724,11 @@
     }
   });
 
+  const ALLOWED_MANUSCRIPT_EXTS = [".docx", ".odt", ".rtf", ".md", ".txt", ".epub"];
   async function uploadDocxFile(file) {
-    if (!file || !file.name.toLowerCase().endsWith(".docx")) {
-      showToast("Selecciona un archivo Word (.docx) válido", true);
+    const lower = (file?.name || "").toLowerCase();
+    if (!file || !ALLOWED_MANUSCRIPT_EXTS.some((ext) => lower.endsWith(ext))) {
+      showToast("Formato no soportado. Usa .docx, .odt, .rtf, .md, .txt o .epub", true);
       return;
     }
     try {
@@ -1785,8 +1787,13 @@
     showToast("Compilando PDF y EPUB...");
     try {
       const res = await api(`/api/libros/${state.slug}/compilar`, { method: "POST" });
-      const ok = res.pdf_ok || res.epub_ok;
-      showToast(ok ? `Listo: ${res.logs.join(" · ")}` : res.logs.join(" · "), !ok);
+      const ok = res.pdf_ok && res.epub_ok;
+      const anyOk = res.pdf_ok || res.epub_ok;
+      showToast(anyOk ? `Listo: ${res.logs.join(" · ")}` : res.logs.join(" · "), !ok);
+      if (!res.pdf_ok || !res.epub_ok) {
+        const errLogs = (res.logs || []).filter((l) => l.toLowerCase().includes("error") || l.toLowerCase().includes("omitido"));
+        if (errLogs.length) openErrorReportModal("compile_book", errLogs.join("\n"));
+      }
       await loadBooks(state.slug);
       if (inlineBtn) {
         inlineBtn.disabled = false;
@@ -1794,6 +1801,7 @@
       }
     } catch (err) {
       showToast(err.message, true);
+      openErrorReportModal("compile_book", String(err.message || err));
       if (inlineBtn) { inlineBtn.disabled = false; inlineBtn.textContent = "Generar PDF y EPUB"; }
     }
   }
@@ -2183,6 +2191,58 @@
       }
     } catch {}
   }
+
+  // ---- Modal de diagnóstico / envío de errores ----
+  let currentErrContext = { action: "diagnostico", error: "" };
+
+  function openErrorReportModal(action, errorText) {
+    currentErrContext = { action, error: errorText || "Sin errores recientes registrados." };
+    $("err-detail-box").textContent = currentErrContext.error;
+    $("err-send-status").textContent = "";
+    $("btn-err-send").disabled = false;
+    $("btn-err-send").textContent = "Enviar informe de error";
+    $("modal-error-report").classList.remove("hidden");
+  }
+
+  $("btn-err-close").addEventListener("click", () => $("modal-error-report").classList.add("hidden"));
+  $("btn-err-copy").addEventListener("click", async () => {
+    await navigator.clipboard.writeText($("err-detail-box").textContent || "").catch(() => {});
+    showToast("Detalle copiado al portapapeles");
+  });
+  $("btn-err-send").addEventListener("click", async () => {
+    if (!isTauri()) {
+      showToast("El envío automático de errores funciona en la app instalada", true);
+      return;
+    }
+    const btn = $("btn-err-send");
+    btn.disabled = true;
+    btn.textContent = "Enviando...";
+    $("err-send-status").textContent = "Enviando informe técnico...";
+    try {
+      const res = await tauriInvoke("send_error_report_cmd", {
+        action: currentErrContext.action,
+        error: currentErrContext.error,
+      });
+      $("err-send-status").textContent = `Informe enviado correctamente${res?.id ? ` (ID: ${res.id})` : ""}. ¡Gracias!`;
+      btn.textContent = "Enviado ✓";
+    } catch (err) {
+      $("err-send-status").textContent = String(err.message || err);
+      btn.disabled = false;
+      btn.textContent = "Reintentar envío";
+    }
+  });
+
+  $("btn-open-error-diag").addEventListener("click", async () => {
+    $("modal-files").classList.add("hidden");
+    let logText = "Sin errores registrados en maquetia.log.";
+    if (isTauri()) {
+      try {
+        const res = await tauriInvoke("get_app_log_cmd");
+        if (res && res.log && res.log.trim()) logText = res.log.trim();
+      } catch {}
+    }
+    openErrorReportModal("diagnostico_manual", logText);
+  });
 
   $("btn-quit-app").addEventListener("click", async () => {
     if (isTauri() && window.__TAURI__.process) {

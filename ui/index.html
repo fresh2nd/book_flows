@@ -398,11 +398,11 @@
 
         <div class="split-grid">
           <div class="split-col col-meta">
-            <div class="mono-label section-kicker">Subir archivo Word (.docx)</div>
+            <div class="mono-label section-kicker">Subir manuscrito (.docx, .odt, .rtf, .md, .txt, .epub)</div>
             <label for="docx-input" id="dropzone" class="dropzone">
-              <input id="docx-input" type="file" accept=".docx" class="sr-only" />
-              <div id="dropzone-title" class="display-md">Arrastra aquí tu novela (.docx)</div>
-              <div id="dropzone-sub" class="body-muted">O haz clic para seleccionarla. Se importa automáticamente y tu original queda intacto.</div>
+              <input id="docx-input" type="file" accept=".docx,.odt,.rtf,.md,.txt,.epub" class="sr-only" />
+              <div id="dropzone-title" class="display-md">Arrastra aquí tu novela</div>
+              <div id="dropzone-sub" class="body-muted">Acepta Word (<code>.docx</code>), LibreOffice (<code>.odt</code>), <code>.rtf</code>, <code>.md</code>, <code>.txt</code> o <code>.epub</code>. Se importa automáticamente.</div>
             </label>
 
             <div class="info-box">
@@ -848,9 +848,26 @@
       <div id="files-update-status" class="mono-meta" style="min-height:18px;margin-top:12px"></div>
 
       <div class="modal-actions">
+        <button type="button" id="btn-open-error-diag" class="btn btn-outline btn-sm">Diagnóstico / Enviar error</button>
         <button type="button" id="btn-open-history" class="btn btn-outline btn-sm">Registro de actividad</button>
         <button type="button" id="btn-check-updates-manual" class="btn btn-outline btn-sm">Buscar actualizaciones</button>
         <button type="button" id="btn-files-close" class="btn btn-ink btn-sm">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Informe de error / Diagnóstico -->
+  <div id="modal-error-report" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-err-title">
+    <div class="modal-box" style="max-width:580px">
+      <div class="mono-label danger-text">Diagnóstico técnico</div>
+      <h2 id="modal-err-title" class="display-md">Detalle del error</h2>
+      <p class="body-muted" style="margin-top:6px">Puedes enviar este informe técnico para que podamos solucionarlo rápido. <strong>Nunca</strong> se envía el texto de tu libro, solo el error y la versión del sistema.</p>
+      <pre id="err-detail-box" class="code-preview" style="margin-top:12px;max-height:240px;font-size:11.5px"></pre>
+      <div id="err-send-status" class="mono-meta" style="min-height:18px;margin-top:8px"></div>
+      <div class="modal-actions">
+        <button type="button" id="btn-err-copy" class="btn btn-outline btn-sm">Copiar detalle</button>
+        <button type="button" id="btn-err-close" class="btn btn-outline btn-sm">Cerrar</button>
+        <button type="button" id="btn-err-send" class="btn btn-vermilion btn-sm">Enviar informe de error</button>
       </div>
     </div>
   </div>

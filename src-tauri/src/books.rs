@@ -425,6 +425,20 @@ pub fn ensure_ilustracion_import(typ_text: &str) -> String {
     typ_text.to_string()
 }
 
+fn escape_typst_prose(line: &str) -> String {
+    // Escapa caracteres que Typst interpreta como sintaxis especial en prosa normal
+    let mut out = String::with_capacity(line.len() + 8);
+    let chars: Vec<char> = line.chars().collect();
+    for (i, &c) in chars.iter().enumerate() {
+        let prev_bs = i > 0 && chars[i - 1] == '\\';
+        if !prev_bs && matches!(c, '$' | '@' | '#' | '<' | '>') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
 pub fn ensure_main_typ(
     book_dir: &Path,
     meta: &BTreeMap<String, String>,
@@ -450,13 +464,17 @@ pub fn ensure_main_typ(
     let re_alt = Regex::new(r#"alt="([^"]*)""#).unwrap();
     let re_md_img = Regex::new(r"^!\[([^\]]*)\]\(([^)]+)\)\s*$").unwrap();
 
+    let re_html_comment = Regex::new(r"<!--[\s\S]*?-->").unwrap();
+    let re_html_tag = Regex::new(r"</?(?:span|div|u|sub|sup|br|p|a|em|strong|b|i)\b[^>]*>").unwrap();
+
     if let Ok(md_txt) = fs::read_to_string(&md_path) {
-        for line in md_txt.lines() {
+        let cleaned_md = re_html_comment.replace_all(&md_txt, "");
+        for line in cleaned_md.lines() {
             let trimmed = line.trim();
             if let Some(rest) = line.strip_prefix("# ") {
-                body_lines.push(format!("= {}", rest.trim()));
+                body_lines.push(format!("= {}", escape_typst_prose(rest.trim())));
             } else if let Some(rest) = line.strip_prefix("## ") {
-                body_lines.push(format!("== {}", rest.trim()));
+                body_lines.push(format!("== {}", escape_typst_prose(rest.trim())));
             } else if trimmed == "***" || trimmed == "---" || trimmed == "* * *" {
                 body_lines.push("#escena".into());
             } else if trimmed.starts_with("<img ") {
@@ -483,7 +501,8 @@ pub fn ensure_main_typ(
                     body_lines.push(format!("#lamina(\"{src}\")"));
                 }
             } else {
-                body_lines.push(line.to_string());
+                let no_html = re_html_tag.replace_all(line, "");
+                body_lines.push(escape_typst_prose(&no_html));
             }
         }
     }

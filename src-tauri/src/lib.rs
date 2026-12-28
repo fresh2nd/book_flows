@@ -122,7 +122,7 @@ fn get_ingesta(app: AppHandle, slug: String) -> Result<Value, String> {
             it.flatten()
                 .filter_map(|e| {
                     let path = e.path();
-                    if path.extension().and_then(|s| s.to_str()).map(|s| s.eq_ignore_ascii_case("docx")).unwrap_or(false) {
+                    if path.is_file() && compile::is_supported_manuscript(&path) {
                         Some(e.file_name().to_string_lossy().to_string())
                     } else {
                         None
@@ -165,9 +165,14 @@ fn upload_docx(app: AppHandle, slug: String, filename: String, data_b64: String)
     let p = paths::get_paths(&app);
     let book_dir = paths::safe_book_dir(&p, &slug)?;
     let bytes = B64.decode(data_b64).map_err(|e| e.to_string())?;
-    let mut fname = filename.split(['/', '\\']).last().unwrap_or("manuscrito.docx").to_string();
-    if !fname.to_lowercase().ends_with(".docx") {
-        fname.push_str(".docx");
+    let fname = filename.split(['/', '\\']).last().unwrap_or("manuscrito.docx").to_string();
+    let ext = std::path::Path::new(&fname)
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(|s| s.to_lowercase())
+        .unwrap_or_default();
+    if !compile::SUPPORTED_MANUSCRIPT_EXTS.contains(&ext.as_str()) {
+        return Err("Formato no soportado. Usa .docx, .odt, .rtf, .md, .txt o .epub.".into());
     }
     let orig_dir = book_dir.join("01_original");
     fs::create_dir_all(&orig_dir).map_err(|e| e.to_string())?;
@@ -498,6 +503,57 @@ fn backup_before_update_cmd(app: AppHandle) -> Value {
     json!({ "ok": true, "backup": b.map(|x| x.to_string_lossy().to_string()) })
 }
 
+const DEFAULT_TELEMETRY_URL: &str = "https://maquetia-logs.visparra.workers.dev/report";
+
+#[tauri::command]
+fn get_app_log_cmd(app: AppHandle) -> Value {
+    let p = paths::get_paths(&app);
+    let log_path = p.data_dir.join("maquetia.log");
+    let full = fs::read_to_string(&log_path).unwrap_or_default();
+    let tail: Vec<&str> = full.lines().rev().take(80).collect::<Vec<_>>().into_iter().rev().collect();
+    json!({ "log": tail.join("\n"), "ruta": log_path.to_string_lossy() })
+}
+
+#[tauri::command]
+fn send_error_report_cmd(app: AppHandle, action: String, error: String) -> Result<Value, String> {
+    let p = paths::get_paths(&app);
+    paths::append_app_log(&p, "REPORT", &action, &error);
+    let cfg = ai::load_ai_config(&p);
+    let endpoint = cfg
+        .get("telemetry_url")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(DEFAULT_TELEMETRY_URL);
+
+    let log_txt = fs::read_to_string(p.data_dir.join("maquetia.log")).unwrap_or_default();
+    let tail: Vec<&str> = log_txt.lines().rev().take(40).collect::<Vec<_>>().into_iter().rev().collect();
+
+    let payload = json!({
+        "app": "Maquetia",
+        "version": paths::APP_VERSION,
+        "os": std::env::consts::OS,
+        "arch": std::env::consts::ARCH,
+        "action": action,
+        "error": error.chars().take(4000).collect::<String>(),
+        "log_tail": tail.join("\n").chars().take(6000).collect::<String>(),
+    });
+
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client
+        .post(endpoint)
+        .json(&payload)
+        .send()
+        .map_err(|e| format!("No se pudo enviar el informe: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("El servidor de diagnóstico devolvió HTTP {}.", resp.status().as_u16()));
+    }
+    let body: Value = resp.json().unwrap_or_else(|_| json!({ "ok": true }));
+    Ok(body)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -549,6 +605,8 @@ pub fn run() {
             open_output_file_cmd,
             export_book_file_cmd,
             backup_before_update_cmd,
+            get_app_log_cmd,
+            send_error_report_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Maquetia");

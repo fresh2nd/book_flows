@@ -1,0 +1,7 @@
+name = "maquetia-logs"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+[[kv_namespaces]]
+binding = "MAQUETIA_LOGS"
+id = "4bf886e7591648ce99914ee456110a73"

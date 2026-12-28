@@ -2,7 +2,9 @@ use crate::books::{
     append_changelog, dump_simple_yaml, ensure_ilustracion_import, ensure_main_typ,
     parse_simple_yaml,
 };
-use crate::paths::{find_tool, sync_plantillas, AppPaths, APP_VERSION, DEFAULT_AUTHOR, DEFAULT_LANG};
+use crate::paths::{
+    append_app_log, find_tool, sync_plantillas, AppPaths, APP_VERSION, DEFAULT_AUTHOR, DEFAULT_LANG,
+};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::fs;
@@ -19,53 +21,82 @@ fn configure_no_window(cmd: &mut Command) {
 #[cfg(not(target_os = "windows"))]
 fn configure_no_window(_cmd: &mut Command) {}
 
+pub const SUPPORTED_MANUSCRIPT_EXTS: &[&str] = &["docx", "odt", "rtf", "md", "txt", "epub"];
+
+pub fn is_supported_manuscript(path: &Path) -> bool {
+    path.extension()
+        .and_then(|s| s.to_str())
+        .map(|ext| SUPPORTED_MANUSCRIPT_EXTS.contains(&ext.to_lowercase().as_str()))
+        .unwrap_or(false)
+}
+
 pub fn import_docx(paths: &AppPaths, book_dir: &Path) -> Result<Value, String> {
     let orig_dir = book_dir.join("01_original");
-    let mut docx_list: Vec<_> = fs::read_dir(&orig_dir)
+    let mut orig_list: Vec<_> = fs::read_dir(&orig_dir)
         .map(|it| {
             it.flatten()
                 .map(|e| e.path())
-                .filter(|p| {
-                    p.extension()
-                        .and_then(|s| s.to_str())
-                        .map(|s| s.eq_ignore_ascii_case("docx"))
-                        .unwrap_or(false)
-                })
+                .filter(|p| p.is_file() && is_supported_manuscript(p))
                 .collect()
         })
         .unwrap_or_default();
-    docx_list.sort();
-    let docx = docx_list
-        .first()
-        .ok_or_else(|| "No hay ningún archivo .docx en 01_original/".to_string())?;
+    // Priorizar el archivo más recientemente modificado
+    orig_list.sort_by_key(|p| {
+        p.metadata()
+            .and_then(|m| m.modified())
+            .ok()
+    });
+    let orig_file = orig_list
+        .last()
+        .ok_or_else(|| "No hay ningún manuscrito (.docx, .odt, .rtf, .md, .txt, .epub) en 01_original/".to_string())?;
 
-    let pandoc_bin = find_tool(paths, "pandoc")
-        .ok_or_else(|| "pandoc no está disponible en este equipo.".to_string())?;
+    let ext = orig_file
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("docx")
+        .to_lowercase();
 
     let md_dir = book_dir.join("02_manuscrito");
     fs::create_dir_all(&md_dir).map_err(|e| e.to_string())?;
+    let img_dir = md_dir.join("imagenes");
+    fs::create_dir_all(&img_dir).map_err(|e| e.to_string())?;
     let md_out = md_dir.join("manuscrito.md");
 
-    let mut cmd = Command::new(&pandoc_bin);
-    configure_no_window(&mut cmd);
-    cmd.current_dir(&paths.data_dir)
-        .arg(docx)
-        .arg("--from=docx")
-        .arg("--to=gfm")
-        .arg("--wrap=none")
-        .arg(format!("--extract-media={}", md_dir.to_string_lossy()))
-        .arg("-o")
-        .arg(&md_out);
+    if ext == "md" || ext == "txt" {
+        let raw = fs::read_to_string(orig_file).map_err(|e| format!("Error leyendo archivo: {e}"))?;
+        fs::write(&md_out, &raw).map_err(|e| e.to_string())?;
+    } else {
+        let pandoc_bin = find_tool(paths, "pandoc")
+            .ok_or_else(|| "pandoc no está disponible en este equipo.".to_string())?;
+        let from_fmt = match ext.as_str() {
+            "odt" => "odt",
+            "rtf" => "rtf",
+            "epub" => "epub",
+            _ => "docx",
+        };
+        let mut cmd = Command::new(&pandoc_bin);
+        configure_no_window(&mut cmd);
+        cmd.current_dir(&paths.data_dir)
+            .arg(orig_file)
+            .arg(format!("--from={from_fmt}"))
+            .arg("--to=gfm")
+            .arg("--wrap=none")
+            .arg(format!("--extract-media={}", md_dir.to_string_lossy()))
+            .arg("-o")
+            .arg(&md_out);
 
-    let output = cmd.output().map_err(|e| format!("Error ejecutando pandoc: {e}"))?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(stderr.trim().to_string());
+        let output = cmd.output().map_err(|e| {
+            append_app_log(paths, "ERROR", "import_docx", &e.to_string());
+            format!("Error ejecutando pandoc: {e}")
+        })?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            append_app_log(paths, "ERROR", "import_docx", &stderr);
+            return Err(stderr);
+        }
     }
 
     let media_dir = md_dir.join("media");
-    let img_dir = md_dir.join("imagenes");
-    fs::create_dir_all(&img_dir).map_err(|e| e.to_string())?;
     if media_dir.exists() {
         if let Ok(entries) = fs::read_dir(&media_dir) {
             for e in entries.flatten() {
@@ -107,20 +138,20 @@ pub fn import_docx(paths: &AppPaths, book_dir: &Path) -> Result<Value, String> {
         .unwrap_or_default();
     images.sort();
 
-    let docx_name = docx
+    let orig_name = orig_file
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
     append_changelog(
         book_dir,
         &format!(
-            "Importado {docx_name} a Markdown ({chapters} capítulos, {} imágenes).",
+            "Importado {orig_name} ({chapters} capítulos, {} imágenes).",
             images.len()
         ),
     );
 
     Ok(json!({
-        "docx": docx_name,
+        "docx": orig_name,
         "capitulos": chapters,
         "imagenes": images,
     }))
@@ -259,9 +290,13 @@ pub fn compile_book(paths: &AppPaths, book_dir: &Path) -> Value {
                 }
                 Ok(out) => {
                     let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                    append_app_log(paths, "ERROR", "compile_epub", &err);
                     logs.push(format!("Error EPUB: {err}"));
                 }
-                Err(e) => logs.push(format!("Error EPUB: {e}")),
+                Err(e) => {
+                    append_app_log(paths, "ERROR", "compile_epub", &e.to_string());
+                    logs.push(format!("Error EPUB: {e}"));
+                }
             }
         } else {
             logs.push("EPUB omitido (pandoc no disponible).".into());
@@ -298,6 +333,7 @@ pub fn compile_book(paths: &AppPaths, book_dir: &Path) -> Value {
                     }
                     Ok(out) => {
                         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                        append_app_log(paths, "ERROR", "compile_pdf", &err);
                         if err.contains("Access is denied")
                             || err.to_lowercase().contains("permission denied")
                             || err.to_lowercase().contains("being used by another process")
@@ -307,7 +343,10 @@ pub fn compile_book(paths: &AppPaths, book_dir: &Path) -> Value {
                             logs.push(format!("Error PDF: {err}"));
                         }
                     }
-                    Err(e) => logs.push(format!("Error PDF: {e}")),
+                    Err(e) => {
+                        append_app_log(paths, "ERROR", "compile_pdf", &e.to_string());
+                        logs.push(format!("Error PDF: {e}"));
+                    }
                 }
             }
             Err(e) => logs.push(format!("Error preparando main.typ: {e}")),

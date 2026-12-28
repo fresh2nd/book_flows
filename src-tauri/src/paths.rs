@@ -45,14 +45,42 @@ fn load_bootstrap_data_dir() -> Option<PathBuf> {
     }
 }
 
+/// Elimina el prefijo `\\?\` de rutas extendidas de Windows que rompen typst.exe / pandoc.exe.
+pub fn clean_path(p: PathBuf) -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        let s = p.to_string_lossy();
+        if let Some(stripped) = s.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{stripped}"));
+        }
+        if let Some(stripped) = s.strip_prefix(r"\\?\") {
+            return PathBuf::from(stripped);
+        }
+    }
+    p
+}
+
+pub fn append_app_log(paths: &AppPaths, level: &str, context: &str, message: &str) {
+    let log_path = paths.data_dir.join("maquetia.log");
+    let _ = fs::create_dir_all(&paths.data_dir);
+    let ts = Local::now().format("%Y-%m-%d %H:%M:%S");
+    let line = format!("[{ts}] [{level}] [{context}] {message}\n");
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&log_path) {
+        use std::io::Write;
+        let _ = f.write_all(line.as_bytes());
+    }
+}
+
 pub fn resolve_resource_dir(app: &AppHandle) -> PathBuf {
     if let Ok(res_dir) = app.path().resource_dir() {
+        let res_dir = clean_path(res_dir);
         if res_dir.join("plantillas").exists() {
             return res_dir;
         }
     }
     // Modo desarrollo (cargo tauri dev): subir desde src-tauri/
     if let Ok(cwd) = std::env::current_dir() {
+        let cwd = clean_path(cwd);
         if cwd.join("plantillas").exists() {
             return cwd;
         }
@@ -62,7 +90,7 @@ pub fn resolve_resource_dir(app: &AppHandle) -> PathBuf {
             }
         }
     }
-    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+    clean_path(std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
 }
 
 pub fn resolve_data_dir(app: &AppHandle) -> PathBuf {
@@ -86,8 +114,8 @@ pub fn resolve_data_dir(app: &AppHandle) -> PathBuf {
 }
 
 pub fn get_paths(app: &AppHandle) -> AppPaths {
-    let app_dir = resolve_resource_dir(app);
-    let data_dir = resolve_data_dir(app);
+    let app_dir = clean_path(resolve_resource_dir(app));
+    let data_dir = clean_path(resolve_data_dir(app));
     let libros_dir = data_dir.join("libros");
     let plantillas_dir = app_dir.join("plantillas");
     let fonts_dir = if app_dir.join("fonts").exists() {
@@ -284,7 +312,7 @@ pub fn get_paths_info(paths: &AppPaths, slug: Option<&str>) -> Result<Value, Str
         "app_dir": paths.app_dir.to_string_lossy(),
         "libros_dir": paths.libros_dir.to_string_lossy(),
         "config_path": paths.config_path.to_string_lossy(),
-        "log_path": paths.data_dir.join("maquetador.log").to_string_lossy(),
+        "log_path": paths.data_dir.join("maquetia.log").to_string_lossy(),
         "version": APP_VERSION,
         "modo": "nativo (Tauri)",
         "libro": libro_val,
