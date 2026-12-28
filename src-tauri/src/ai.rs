@@ -1,5 +1,11 @@
-use crate::books::append_changelog;
+use crate::books::{
+    append_changelog, dump_simple_yaml, ensure_ilustracion_import, ensure_main_typ,
+    list_book_sections, parse_simple_yaml, sync_ficha_to_main_typ,
+};
+use crate::compile::compile_book;
+use crate::images::sanitize_image_filename;
 use crate::paths::{create_upgrade_backup, AppPaths, APP_VERSION};
+use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -450,4 +456,253 @@ pub fn aplicar_revisiones(paths: &AppPaths, book_dir: &Path) -> Result<Value, St
         "manuales": manual_items.len(),
         "con_ia": ai_applied,
     }))
+}
+
+fn generate_gemini_image(api_key: &str, prompt: &str) -> Result<Vec<u8>, String> {
+    let url = format!(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key={api_key}"
+    );
+    let body = json!({
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"responseModalities": ["IMAGE"]},
+    });
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(120))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client.post(&url).json(&body).send().map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        let code = resp.status().as_u16();
+        let detail = resp.text().unwrap_or_default();
+        return Err(format!("Error generando imagen con Gemini ({code}): {}", &detail[..detail.len().min(260)]));
+    }
+    let data: Value = resp.json().map_err(|e| e.to_string())?;
+    if let Some(parts) = data["candidates"][0]["content"]["parts"].as_array() {
+        for part in parts {
+            if let Some(b64) = part["inlineData"]["data"].as_str() {
+                return B64.decode(b64).map_err(|e| e.to_string());
+            }
+        }
+    }
+    Err("Gemini no devolvió ninguna imagen en la respuesta.".into())
+}
+
+pub fn chat_maquetacion(paths: &AppPaths, book_dir: &Path, mensaje: &str) -> Result<Value, String> {
+    let msg = mensaje.trim();
+    if msg.is_empty() {
+        return Err("Escribe qué cambio o estilo quieres aplicar.".into());
+    }
+    let cfg = load_ai_config(paths);
+    let provider = cfg.get("provider").and_then(|v| v.as_str()).unwrap_or("gemini");
+    let key = cfg.get(&format!("{provider}_api_key")).and_then(|v| v.as_str()).unwrap_or("");
+    if key.is_empty() {
+        return Err("Configura primero tu API key de Gemini o Claude en Ajustes IA.".into());
+    }
+
+    let slug = book_dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let mut meta = parse_simple_yaml(&book_dir.join("libro.yaml"));
+    let main_typ = ensure_main_typ(book_dir, &meta, false)?;
+    let typ_orig = ensure_ilustracion_import(&fs::read_to_string(&main_typ).unwrap_or_default());
+    let sections = list_book_sections(book_dir);
+    let sec_list: String = sections
+        .iter()
+        .map(|s| format!("- Línea {}: {}", s["linea"], s["titulo"].as_str().unwrap_or("")))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let typ_excerpt: String = typ_orig.chars().take(45_000).collect();
+
+    let system_prompt = format!(
+        "Eres el asistente de maquetación editorial de Maquetia (Typst).\n\
+         Componentes disponibles en novela.typ (ya importados):\n\
+         - #bocadillo(emisor: \"Nombre\", hora: \"21:14\", lado: \"izq\" o \"der\")[texto]\n\
+         - #postit(titulo: \"Nota\")[texto]\n\
+         - #carta(fecha: \"12 de octubre\", firma: \"Clara\")[texto]\n\
+         - #recorte(titulo: \"La Gaceta\", fuente: \"1894\")[texto]\n\
+         - #cita(autor: \"Autor\")[texto]\n\
+         - #escena\n\
+         - #pagebreak()\n\n\
+         Claves modificables de libro.yaml: fuente_cuerpo, tamano_cuerpo, interlineado, sangria, estilo_capitulo (clasico|minimalista|ornamental), separador_escena (* * *|✦|— ❖ —|linea), estilo_cabecera (clasica|minimalista|ninguna), capitular (true|false), margen_interior, margen_exterior, margen_superior, margen_inferior, dedicatoria, epigrafe.\n\n\
+         Responde ÚNICAMENTE con un objeto JSON válido (sin bloques ```) con esta estructura:\n\
+         {{\n\
+           \"respuesta\": \"explicación breve y cercana en español de lo que haces o sugieres\",\n\
+           \"acciones\": [\n\
+             {{\"tipo\": \"ficha\", \"cambios\": {{\"clave\": \"valor\"}}}},\n\
+             {{\"tipo\": \"reemplazar\", \"original\": \"fragmento literal exacto de main.typ\", \"reemplazo\": \"código Typst usando los componentes\"}},\n\
+             {{\"tipo\": \"insertar_tras_seccion\", \"linea\": 25, \"bloque\": \"#postit(titulo: \\\"Nota\\\")[Texto]\"}},\n\
+             {{\"tipo\": \"generar_imagen\", \"prompt\": \"prompt detallado en inglés estilo grabado editorial\", \"nombre\": \"ilustracion.png\", \"modo\": \"bloque\", \"linea\": 25, \"pie\": \"Pie opcional\"}}\n\
+           ]\n\
+         }}\n\
+         Si la usuaria solo hace una pregunta o pide ideas, devuelve \"acciones\": [].\n\n\
+         SECCIONES DEL LIBRO:\n{sec_list}\n\n\
+         FICHA ACTUAL: {}\n\n\
+         EXTRACTO DE main.typ:\n{typ_excerpt}\n\n\
+         PETICIÓN DE LA AUTORA: {msg}",
+        serde_json::to_string(&meta).unwrap_or_default()
+    );
+
+    let raw = if provider == "claude" {
+        let model = cfg.get("claude_model").and_then(|v| v.as_str()).unwrap_or("claude-3-5-sonnet-latest");
+        call_claude(key, model, &system_prompt)?
+    } else {
+        let model = cfg.get("gemini_model").and_then(|v| v.as_str()).unwrap_or("gemini-3.5-flash-lite");
+        call_gemini(key, model, &system_prompt)?
+    };
+
+    let re_obj = Regex::new(r"(?s)\{.*\}").unwrap();
+    let parsed: Value = re_obj
+        .find(&raw)
+        .and_then(|m| serde_json::from_str(m.as_str()).ok())
+        .unwrap_or_else(|| json!({ "respuesta": raw.trim(), "acciones": [] }));
+
+    let respuesta = parsed["respuesta"].as_str().unwrap_or("Listo.").to_string();
+    let acciones = parsed["acciones"].as_array().cloned().unwrap_or_default();
+
+    if acciones.is_empty() {
+        return Ok(json!({
+            "ok": true,
+            "respuesta": respuesta,
+            "cambios_aplicados": 0,
+            "puede_deshacer": false,
+        }));
+    }
+
+    // Guardar backup para Deshacer en 1 clic
+    let _ = fs::copy(&main_typ, book_dir.join("04_maquetacion").join("main.typ.chat.bak"));
+    let _ = fs::copy(book_dir.join("libro.yaml"), book_dir.join("libro.yaml.chat.bak"));
+
+    let mut typ_text = typ_orig;
+    let mut ficha_changed = false;
+    let mut typ_changed = false;
+    let mut applied_count = 0usize;
+    let mut extra_notes: Vec<String> = Vec::new();
+
+    for acc in &acciones {
+        let tipo = acc["tipo"].as_str().unwrap_or("");
+        match tipo {
+            "ficha" => {
+                if let Some(obj) = acc["cambios"].as_object() {
+                    for (k, v) in obj {
+                        let s = match v {
+                            Value::Bool(b) => if *b { "true".into() } else { "false".into() },
+                            Value::String(st) => st.clone(),
+                            other => other.to_string(),
+                        };
+                        meta.insert(k.clone(), s);
+                        ficha_changed = true;
+                        applied_count += 1;
+                    }
+                }
+            }
+            "reemplazar" => {
+                let orig = acc["original"].as_str().unwrap_or("");
+                let rep = acc["reemplazo"].as_str().unwrap_or("");
+                if !orig.is_empty() && !rep.is_empty() && typ_text.contains(orig) {
+                    typ_text = typ_text.replacen(orig, rep, 1);
+                    typ_changed = true;
+                    applied_count += 1;
+                }
+            }
+            "insertar_tras_seccion" => {
+                let linea = acc["linea"].as_u64().unwrap_or(0) as usize;
+                let bloque = acc["bloque"].as_str().unwrap_or("").trim();
+                if linea >= 1 && !bloque.is_empty() {
+                    let mut lines: Vec<String> = typ_text.lines().map(|l| l.to_string()).collect();
+                    let idx = linea.min(lines.len());
+                    lines.insert(idx, format!("\n{bloque}\n"));
+                    typ_text = lines.join("\n") + "\n";
+                    typ_changed = true;
+                    applied_count += 1;
+                }
+            }
+            "generar_imagen" => {
+                let g_key = cfg.get("gemini_api_key").and_then(|v| v.as_str()).unwrap_or("");
+                if g_key.is_empty() {
+                    extra_notes.push("Para generar imágenes necesitas una API key de Gemini en Ajustes IA.".into());
+                    continue;
+                }
+                let img_prompt = acc["prompt"].as_str().unwrap_or("");
+                if img_prompt.is_empty() {
+                    continue;
+                }
+                match generate_gemini_image(g_key, img_prompt) {
+                    Ok(img_bytes) => {
+                        let img_dir = book_dir.join("02_manuscrito").join("imagenes");
+                        let _ = fs::create_dir_all(&img_dir);
+                        let raw_name = acc["nombre"].as_str().unwrap_or("ilustracion-ia.png");
+                        let safe = sanitize_image_filename(raw_name, &img_dir).unwrap_or_else(|_| "ilustracion-ia.png".into());
+                        if fs::write(img_dir.join(&safe), &img_bytes).is_ok() {
+                            let src = format!("/libros/{slug}/02_manuscrito/imagenes/{safe}");
+                            let modo = acc["modo"].as_str().unwrap_or("bloque");
+                            let pie = acc["pie"].as_str().unwrap_or("").trim();
+                            let snippet = if modo == "lamina" {
+                                if pie.is_empty() { format!("#lamina(\"{src}\")") } else { format!("#lamina(\"{src}\", pie: [{pie}])") }
+                            } else if pie.is_empty() {
+                                format!("#ilustracion(\"{src}\", ancho: 80%)")
+                            } else {
+                                format!("#ilustracion(\"{src}\", ancho: 80%, pie: [{pie}])")
+                            };
+                            let linea = acc["linea"].as_u64().unwrap_or(0) as usize;
+                            let mut lines: Vec<String> = typ_text.lines().map(|l| l.to_string()).collect();
+                            let idx = if linea >= 1 { linea.min(lines.len()) } else { lines.len() };
+                            lines.insert(idx, format!("\n{snippet}\n"));
+                            typ_text = lines.join("\n") + "\n";
+                            typ_changed = true;
+                            applied_count += 1;
+                            extra_notes.push(format!("Imagen generada e insertada: {safe}"));
+                        }
+                    }
+                    Err(e) => extra_notes.push(e),
+                }
+            }
+            _ => {}
+        }
+    }
+
+    if typ_changed {
+        fs::write(&main_typ, &typ_text).map_err(|e| e.to_string())?;
+    }
+    if ficha_changed {
+        fs::write(book_dir.join("libro.yaml"), dump_simple_yaml(&meta)).map_err(|e| e.to_string())?;
+        let _ = sync_ficha_to_main_typ(book_dir, &meta);
+    }
+
+    let comp = if applied_count > 0 {
+        append_changelog(book_dir, &format!("Asistente IA de maquetación: {applied_count} cambio(s) aplicados."));
+        Some(compile_book(paths, book_dir))
+    } else {
+        None
+    };
+
+    let full_reply = if extra_notes.is_empty() {
+        respuesta
+    } else {
+        format!("{respuesta}\n\n{}", extra_notes.join("\n"))
+    };
+
+    Ok(json!({
+        "ok": true,
+        "respuesta": full_reply,
+        "cambios_aplicados": applied_count,
+        "puede_deshacer": applied_count > 0,
+        "compilacion": comp,
+    }))
+}
+
+pub fn undo_chat_maquetacion(paths: &AppPaths, book_dir: &Path) -> Result<Value, String> {
+    let typ_bak = book_dir.join("04_maquetacion").join("main.typ.chat.bak");
+    let yaml_bak = book_dir.join("libro.yaml.chat.bak");
+    if !typ_bak.exists() && !yaml_bak.exists() {
+        return Err("No hay ningún cambio reciente del asistente para deshacer.".into());
+    }
+    if typ_bak.exists() {
+        fs::copy(&typ_bak, book_dir.join("04_maquetacion").join("main.typ")).map_err(|e| e.to_string())?;
+        let _ = fs::remove_file(&typ_bak);
+    }
+    if yaml_bak.exists() {
+        fs::copy(&yaml_bak, book_dir.join("libro.yaml")).map_err(|e| e.to_string())?;
+        let _ = fs::remove_file(&yaml_bak);
+    }
+    append_changelog(book_dir, "Deshecho el último cambio del Asistente IA de maquetación.");
+    let comp = compile_book(paths, book_dir);
+    Ok(json!({ "ok": true, "compilacion": comp }))
 }

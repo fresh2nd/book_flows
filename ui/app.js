@@ -2192,6 +2192,79 @@
     } catch {}
   }
 
+  // ---- Asistente IA de Maquetación (Chat lateral) ----
+  function appendChatMsg(role, text) {
+    const box = $("chat-messages");
+    const div = document.createElement("div");
+    div.className = `chat-msg ${role}`;
+    div.textContent = text;
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function openChatDrawer() {
+    if (!state.slug) return;
+    $("chat-drawer").classList.remove("hidden");
+    $("chat-input").focus();
+  }
+  $("btn-open-chat-maq").addEventListener("click", openChatDrawer);
+  $("btn-open-chat-gal").addEventListener("click", openChatDrawer);
+  $("btn-chat-close").addEventListener("click", () => $("chat-drawer").classList.add("hidden"));
+
+  $("chat-chips").addEventListener("click", (e) => {
+    const chip = e.target.closest(".chip-btn");
+    if (!chip) return;
+    $("chat-input").value = chip.dataset.prompt || "";
+    $("chat-input").focus();
+  });
+
+  $("chat-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const txt = $("chat-input").value.trim();
+    if (!txt || !state.slug) return;
+    if (!isTauri()) {
+      showToast("El asistente de maquetación funciona en la app instalada", true);
+      return;
+    }
+    appendChatMsg("user", txt);
+    $("chat-input").value = "";
+    const btn = $("btn-chat-send");
+    btn.disabled = true;
+    btn.textContent = "Pensando y aplicando...";
+    try {
+      const res = await tauriInvoke("chat_maquetacion_cmd", { slug: state.slug, mensaje: txt });
+      const suffix = res.cambios_aplicados > 0 ? `\n\n✓ ${res.cambios_aplicados} cambio(s) aplicados y PDF actualizado.` : "";
+      appendChatMsg("bot", (res.respuesta || "Listo.") + suffix);
+      if (res.puede_deshacer) $("btn-chat-undo").classList.remove("hidden");
+      if (res.cambios_aplicados > 0) {
+        await loadBooks(state.slug);
+      }
+    } catch (err) {
+      appendChatMsg("bot", `Error: ${err.message || err}`);
+      showToast(String(err.message || err), true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Enviar al asistente";
+    }
+  });
+
+  $("btn-chat-undo").addEventListener("click", async () => {
+    if (!state.slug || !isTauri()) return;
+    const btn = $("btn-chat-undo");
+    btn.disabled = true;
+    try {
+      await tauriInvoke("undo_chat_maquetacion_cmd", { slug: state.slug });
+      btn.classList.add("hidden");
+      appendChatMsg("bot", "↩ Último cambio deshecho y PDF restaurado.");
+      showToast("Cambio deshecho");
+      await loadBooks(state.slug);
+    } catch (err) {
+      showToast(String(err.message || err), true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   // ---- Modal de diagnóstico / envío de errores ----
   let currentErrContext = { action: "diagnostico", error: "" };
 

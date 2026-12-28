@@ -416,8 +416,14 @@ pub fn ensure_ilustracion_import(typ_text: &str) -> String {
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .collect();
-        if !imports.iter().any(|s| s == "ilustracion") {
-            imports.push("ilustracion".into());
+        let mut changed = false;
+        for helper in ["ilustracion", "bocadillo", "postit", "carta", "recorte", "cita"] {
+            if !imports.iter().any(|s| s == helper) {
+                imports.push(helper.into());
+                changed = true;
+            }
+        }
+        if changed {
             let repl = format!("{}{}", &caps[1], imports.join(", "));
             return re.replace(typ_text, repl.as_str()).to_string();
         }
@@ -508,7 +514,7 @@ pub fn ensure_main_typ(
     }
 
     let content = format!(
-        "#import \"../../../plantillas/novela.typ\": novela, lamina, ilustracion, escena\n\n{}\n\n{}\n",
+        "#import \"../../../plantillas/novela.typ\": novela, lamina, ilustracion, escena, bocadillo, postit, carta, recorte, cita\n\n{}\n\n{}\n",
         build_novela_show_block(book_dir, meta),
         body_lines.join("\n")
     );

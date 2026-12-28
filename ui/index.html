@@ -482,6 +482,7 @@
             <h1 class="display-lg">Diseño, capítulos e ilustraciones</h1>
           </div>
           <div class="header-actions">
+            <button id="btn-open-chat-maq" class="btn btn-outline">Asistente IA</button>
             <button id="btn-save-typ" class="btn btn-ink hidden" disabled>Guardar cambios</button>
             <button id="btn-compile-inline" class="btn btn-vermilion">Generar PDF y EPUB</button>
           </div>
@@ -567,6 +568,7 @@
                   <button id="btn-mode-single" class="seg-btn">Simple</button>
                   <button id="btn-mode-double" class="seg-btn active">Doble</button>
                 </div>
+                <button id="btn-open-chat-gal" class="btn btn-outline btn-sm" title="Pedir cambios de estilo, bocadillos, post-its o ilustraciones con IA">Asistente IA</button>
                 <button id="btn-galeradas-insert-img" class="btn btn-ink btn-sm" title="Subir e insertar una imagen en la página actual">+ Imagen</button>
                 <button id="btn-compile-galeradas" class="btn btn-vermilion btn-sm" title="Ctrl+G">Actualizar PDF y EPUB</button>
                 <button id="btn-export-pdf" class="btn btn-outline btn-sm hidden" title="Guardar una copia del PDF donde quieras">Exportar PDF…</button>
@@ -855,6 +857,38 @@
       </div>
     </div>
   </div>
+
+  <!-- Drawer lateral: Asistente IA de Maquetación -->
+  <aside id="chat-drawer" class="chat-drawer hidden" aria-label="Asistente IA de maquetación">
+    <div class="chat-drawer-head">
+      <div>
+        <div class="mono-label accent">Asistente editorial IA</div>
+        <div class="display-md" style="font-size:20px">Diseño y estilos</div>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center">
+        <button type="button" id="btn-chat-undo" class="btn btn-outline btn-sm hidden" title="Deshacer el último cambio aplicado por la IA">Deshacer</button>
+        <button type="button" id="btn-chat-close" class="btn btn-outline btn-sm">Cerrar</button>
+      </div>
+    </div>
+
+    <div class="chat-chips" id="chat-chips">
+      <button type="button" class="chip-btn" data-prompt="Busca mensajes de móvil o chat en el manuscrito y conviértelos en bocadillos.">Bocadillos de chat</button>
+      <button type="button" class="chip-btn" data-prompt="Inserta un post-it de ejemplo al principio del capítulo 1 con una pista breve.">Añadir post-it</button>
+      <button type="button" class="chip-btn" data-prompt="Busca si hay alguna carta o nota en el texto y dale formato de carta epistolar.">Formato carta</button>
+      <button type="button" class="chip-btn" data-prompt="Genera una ilustración en blanco y negro estilo grabado editorial para el capítulo 1 e insértala.">Generar ilustración</button>
+    </div>
+
+    <div id="chat-messages" class="chat-messages">
+      <div class="chat-msg bot">
+        Pídeme cambios de estilo, convertir diálogos en <strong>bocadillos</strong>, añadir <strong>post-its</strong>, <strong>cartas</strong>, <strong>recortes de prensa</strong>, ajustar tipografía o generar una <strong>ilustración</strong>. Siempre puedes pulsar <strong>Deshacer</strong>.
+      </div>
+    </div>
+
+    <form id="chat-form" class="chat-form">
+      <textarea id="chat-input" rows="2" placeholder="Ej. Pon la nota del capítulo 2 como un post-it..." required></textarea>
+      <button type="submit" id="btn-chat-send" class="btn btn-vermilion btn-full btn-sm">Enviar al asistente</button>
+    </form>
+  </aside>
 
   <!-- Modal: Informe de error / Diagnóstico -->
   <div id="modal-error-report" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-err-title">

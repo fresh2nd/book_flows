@@ -622,6 +622,82 @@ button, select, a.btn, label.dropzone { cursor: pointer; }
   font-size: 11px;
 }
 
+/* Asistente IA de Maquetación (Drawer) */
+.chat-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 390px;
+  max-width: 95vw;
+  height: 100vh;
+  background: var(--canvas);
+  border-left: 1px solid var(--hairline);
+  box-shadow: -8px 0 30px rgba(20, 20, 19, 0.14);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+}
+.chat-drawer-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--surface);
+}
+.chat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--hairline);
+}
+.chip-btn {
+  background: var(--paper);
+  border: 1px solid var(--hairline);
+  color: var(--ink);
+  font-size: 11.5px;
+  padding: 4px 8px;
+  border-radius: 2px;
+}
+.chip-btn:hover { border-color: var(--accent); color: var(--accent); }
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.chat-msg {
+  padding: 10px 12px;
+  border: 1px solid var(--hairline);
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.chat-msg.user { background: var(--ink); color: var(--canvas); border-color: var(--ink); align-self: flex-end; max-width: 88%; }
+.chat-msg.bot { background: var(--paper); color: var(--ink); align-self: flex-start; max-width: 94%; }
+.chat-form {
+  padding: 12px 14px;
+  border-top: 1px solid var(--hairline);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chat-form textarea {
+  width: 100%;
+  padding: 8px 10px;
+  background: var(--paper);
+  border: 1px solid var(--hairline);
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  resize: none;
+}
+.chat-form textarea:focus { outline: none; border-color: var(--accent); }
+
 /* Galeradas (Fase 04) */
 .galeradas-layout {
   display: grid;

@@ -515,6 +515,20 @@ fn get_app_log_cmd(app: AppHandle) -> Value {
 }
 
 #[tauri::command]
+fn chat_maquetacion_cmd(app: AppHandle, slug: String, mensaje: String) -> Result<Value, String> {
+    let p = paths::get_paths(&app);
+    let book_dir = paths::safe_book_dir(&p, &slug)?;
+    ai::chat_maquetacion(&p, &book_dir, &mensaje)
+}
+
+#[tauri::command]
+fn undo_chat_maquetacion_cmd(app: AppHandle, slug: String) -> Result<Value, String> {
+    let p = paths::get_paths(&app);
+    let book_dir = paths::safe_book_dir(&p, &slug)?;
+    ai::undo_chat_maquetacion(&p, &book_dir)
+}
+
+#[tauri::command]
 fn send_error_report_cmd(app: AppHandle, action: String, error: String) -> Result<Value, String> {
     let p = paths::get_paths(&app);
     paths::append_app_log(&p, "REPORT", &action, &error);
@@ -607,6 +621,8 @@ pub fn run() {
             backup_before_update_cmd,
             get_app_log_cmd,
             send_error_report_cmd,
+            chat_maquetacion_cmd,
+            undo_chat_maquetacion_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Maquetia");
