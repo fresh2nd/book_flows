@@ -4,8 +4,8 @@ Eres un asistente especializado en **maquetación editorial de novelas autopubli
 
 ## Estructura del proyecto
 - `src-tauri/`: backend nativo en Rust (`paths.rs`, `books.rs`, `compile.rs`, `images.rs`, `ai.rs`, `preflight.rs`, `lib.rs`) + `tauri.conf.json` (updater firmado, diálogos nativos, recursos embebidos).
-- `ui/`: interfaz web servida localmente por Tauri (`index.html`, `styles.css`, `app.js`, `vendor/pdf.min.js` offline).
-- `plantillas/`: plantillas base (`novela.typ`, `epub.css`, `libro.yaml.ejemplo`).
+- `ui/`: interfaz web servida localmente por Tauri (`index.html`, `styles.css`, `app.js`, `vendor/pdf.min.js` y fuentes offline `vendor/fonts/` *Inter* y *Newsreader*).
+- `plantillas/`: plantillas base (`novela.typ` con 7 estilos de capítulo y bloques `#bocadillo`, `#postit`, `#carta`, `#recorte`, `#cita`; `epub.css` con estilos seguros para Kindle; `libro.yaml.ejemplo`).
 - `cloudflare-worker/`: Worker de diagnóstico en Cloudflare KV (`src/index.js`, `wrangler.toml`) y CLI `ver_logs.py` (`npm run logs`).
 - `.github/workflows/release.yml`: build y firma automática de instaladores Windows (NSIS `.exe`), Ubuntu (`.deb`, `.AppImage`) y `latest.json`.
 - **Datos del usuario (`DATA_DIR`)**: viven fuera de la instalación en `Documentos/MaquetadorEditorial/` (configurable en `bootstrap.json`), con `config.local.json`, `maquetia.log`, `.backups/` y `libros/<slug>/`:
@@ -14,8 +14,8 @@ Eres un asistente especializado en **maquetación editorial de novelas autopubli
   - `CHANGELOG.md` — historial de rondas de corrección.
   - `01_original/` — original (`.docx`, `.odt`, `.rtf`, `.md`, `.txt`, `.epub`) **intocable** (backup).
   - `02_manuscrito/` — `manuscrito.md` + `imagenes/` (mapas/ilustraciones a ≥ 300 dpi y portada EPUB).
-  - `03_revisiones/` — informes editoriales (`ortotipografia.md`, `ortografia.md`, `referencias.md`, `estilo.md`) y `galeradas.md`.
-  - `04_maquetacion/` — `main.typ` del libro.
+  - `03_revisiones/` — informes editoriales (`ortotipografia.md`, `ortografia.md`, `referencias.md`, `estilo.md`), `aprobados.json`, `aplicadas.json`, `descartadas.json` y `galeradas.md`.
+  - `04_maquetacion/` — `main.typ` (edición papel) y `epub.md` opcional (edición digital independiente para Kindle/EPUB).
   - `05_salida/` — PDF (KDP / imprenta) y EPUB finales.
 
 ---
@@ -40,8 +40,8 @@ Eres un asistente especializado en **maquetación editorial de novelas autopubli
 ---
 
 ## Flujo editorial guiado (cuando se trabaje sobre un libro)
-1. **Fase 0 — Ficha técnica y diseño**: configurar `libro.yaml` (tema editorial, tamaño de corte en cm/in, sangrado, márgenes espejo con medianil KDP, tipografía, portada EPUB y preliminares/finales).
-2. **Fase 1 — Manuscrito**: subir `.docx` / `.odt` / `.rtf` / `.md` / `.txt` / `.epub` (o traer desde Google Docs) en `01_original/` y convertir a `02_manuscrito/manuscrito.md`.
-3. **Fase 2 — Control editorial**: generar informes en `03_revisiones/` sin modificar `02_manuscrito/` hasta aprobación; aplicar cambios y registrar en `CHANGELOG.md`.
-4. **Fase 3 — Maquetación y arte**: revisar DPI reales por tamaño de corte, colocar `#lamina(...)` (página completa o `sangre: true`) y `#ilustracion(..., ancho: 80%)`, y sincronizar ficha técnica con `main.typ`.
-5. **Fase 4 — Galeradas y Pre-flight KDP**: revisar PDF a doble página, validar semáforo Pre-flight KDP y medidas de lomo/cubierta, y comprobar el EPUB en Calibre/Kindle.
+1. **Fase 0 — Diseño y ficha**: configurar `libro.yaml` con 8 temas editoriales en 1 clic (4 de romántica/sagas + 4 clásicos), tamaño de corte, sangrado, márgenes con medianil KDP, tipografía, separador de escenas, portada EPUB y preliminares/finales, con vista previa de página en vivo y recompilación automática del PDF al guardar.
+2. **Fase 1 — Manuscrito y capítulos**: subir `.docx` / `.odt` / `.rtf` / `.md` / `.txt` / `.epub` (o Google Docs) incluso desde *Nuevo libro*; limpieza automática de escapes de Pandoc (`clean_pandoc_markdown`), índice de capítulos con alertas y editor limpio con buscador (`Ctrl+F`).
+3. **Fase 2 — Revisión editorial**: botón único *Analizar libro completo* con IA, aprobación/descarte (`descartadas.json`), coincidencia flexible al aplicar y salto directo *Ir al texto*.
+4. **Fase 3 — Maquetación y arte**: barra lateral *Capítulos | Ilustraciones* con salto directo al PDF/código, vista *Miniaturas*, *+ Bloque* con destino *Solo papel (PDF)* o *Papel + Digital (Kindle)*, Asistente IA global y pestaña opcional *Edición Digital (EPUB)* (`epub.md`).
+5. **Fase 4 — Galeradas y Pre-flight KDP**: visor a doble página con barra flotante, semáforo Pre-flight KDP, calculadora de lomo/cubierta y exportación nativa de PDF y EPUB.

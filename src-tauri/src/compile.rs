@@ -124,6 +124,7 @@ pub fn import_docx(paths: &AppPaths, book_dir: &Path) -> Result<Value, String> {
         .replace(&rel_media, "imagenes/")
         .replace(&media_posix, "imagenes/")
         .replace(&media_native, "imagenes/");
+    text = clean_pandoc_markdown(&text);
     fs::write(&md_out, &text).map_err(|e| e.to_string())?;
 
     let re_ch = Regex::new(r"(?m)^#\s+").unwrap();
@@ -155,6 +156,31 @@ pub fn import_docx(paths: &AppPaths, book_dir: &Path) -> Result<Value, String> {
         "capitulos": chapters,
         "imagenes": images,
     }))
+}
+
+fn clean_pandoc_markdown(raw: &str) -> String {
+    let mut s = raw.replace('\u{00A0}', " ");
+    for (from, to) in [
+        (r"\-", "-"),
+        (r#"\""#, "\""),
+        (r"\'", "'"),
+        (r"\.", "."),
+        (r"\!", "!"),
+        (r"\?", "?"),
+        (r"\,", ","),
+        (r"\;", ";"),
+        (r"\:", ":"),
+        (r"\(", "("),
+        (r"\)", ")"),
+        (r"\[", "["),
+        (r"\]", "]"),
+        (r"\+", "+"),
+        (r"\=", "="),
+    ] {
+        s = s.replace(from, to);
+    }
+    let re_trail_bs = Regex::new(r"(?m)\\$").unwrap();
+    re_trail_bs.replace_all(&s, "").into_owned()
 }
 
 pub fn import_from_google_docs(
@@ -241,6 +267,12 @@ pub fn import_from_google_docs(
 }
 
 pub fn compile_book(paths: &AppPaths, book_dir: &Path) -> Value {
+    compile_book_target(paths, book_dir, "all")
+}
+
+pub fn compile_book_target(paths: &AppPaths, book_dir: &Path, target: &str) -> Value {
+    let do_epub = target == "all" || target == "epub";
+    let do_pdf = target == "all" || target == "pdf";
     let slug = book_dir
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
@@ -251,11 +283,16 @@ pub fn compile_book(paths: &AppPaths, book_dir: &Path) -> Value {
     sync_plantillas(paths);
 
     let mut logs: Vec<String> = Vec::new();
-    let mut epub_ok = false;
-    let mut pdf_ok = false;
+    let mut epub_ok = !do_epub;
+    let mut pdf_ok = !do_pdf;
 
-    let manuscrito = book_dir.join("02_manuscrito").join("manuscrito.md");
-    if manuscrito.exists() {
+    let epub_override = book_dir.join("04_maquetacion").join("epub.md");
+    let manuscrito = if epub_override.exists() {
+        epub_override
+    } else {
+        book_dir.join("02_manuscrito").join("manuscrito.md")
+    };
+    if do_epub && manuscrito.exists() {
         if let Some(pandoc_bin) = find_tool(paths, "pandoc") {
             let epub_out = out_dir.join(format!("{slug}.epub"));
             let mut cmd = Command::new(&pandoc_bin);
@@ -301,8 +338,17 @@ pub fn compile_book(paths: &AppPaths, book_dir: &Path) -> Value {
         } else {
             logs.push("EPUB omitido (pandoc no disponible).".into());
         }
-    } else {
+    } else if do_epub {
         logs.push("EPUB omitido (falta manuscrito.md).".into());
+    }
+
+    if !do_pdf {
+        return json!({
+            "ok": epub_ok,
+            "pdf_ok": pdf_ok,
+            "epub_ok": epub_ok,
+            "logs": logs,
+        });
     }
 
     if let Some(typst_bin) = find_tool(paths, "typst") {

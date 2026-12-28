@@ -17,13 +17,30 @@
 
   const $ = (id) => document.getElementById(id);
 
+  let confirmResolver = null;
+  function askConfirm(title, body, okLabel = "Continuar") {
+    return new Promise((resolve) => {
+      confirmResolver = resolve;
+      $("confirm-title").textContent = title;
+      $("confirm-body").textContent = body;
+      $("btn-confirm-ok").textContent = okLabel;
+      $("modal-confirm").classList.remove("hidden");
+    });
+  }
+
   function showToast(msg, isError = false) {
     const el = $("toast");
-    el.textContent = msg;
+    el.innerHTML = `<span class="toast-msg">${escapeHtml(msg)}</span><button type="button" class="toast-close" aria-label="Cerrar aviso" title="Cerrar">×</button>`;
+    el.querySelector(".toast-close").addEventListener("click", () => {
+      clearTimeout(el._t);
+      el.classList.add("hidden");
+    });
     el.classList.toggle("error", isError);
     el.classList.remove("hidden");
     clearTimeout(el._t);
-    el._t = setTimeout(() => el.classList.add("hidden"), 3400);
+    if (!isError) {
+      el._t = setTimeout(() => el.classList.add("hidden"), 4200);
+    }
   }
 
   const isTauri = () => Boolean(window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke);
@@ -107,6 +124,7 @@
       if (sub === "ficha" && method === "GET") return tauriInvoke("get_ficha", { slug });
       if (sub === "ficha" && method === "PUT") return tauriInvoke("save_ficha", { slug, ficha: jsonBody().ficha || {} });
       if (sub === "ingesta" && method === "GET") return tauriInvoke("get_ingesta", { slug });
+      if (sub === "manuscrito" && method === "PUT") return tauriInvoke("save_manuscrito_cmd", { slug, contenido: jsonBody().contenido || "" });
       if (sub === "subir-docx" && method === "POST") {
         const filename = u.searchParams.get("filename") || "manuscrito.docx";
         return tauriInvoke("upload_docx", { slug, filename, dataB64: arrayBufferToBase64(opts.body) });
@@ -114,7 +132,10 @@
       if (sub === "importar" && method === "POST") return tauriInvoke("import_docx_cmd", { slug });
       if (sub === "importar-gdocs" && method === "POST") return tauriInvoke("import_gdocs_cmd", { slug, url: jsonBody().url || "" });
       if (sub === "revisiones" && parts.length === 4 && method === "GET") return tauriInvoke("get_revisiones_cmd", { slug });
-      if (sub === "revisiones" && parts.length === 4 && method === "PUT") return tauriInvoke("save_revisiones_cmd", { slug, aprobados: jsonBody().aprobados || {} });
+      if (sub === "revisiones" && parts.length === 4 && method === "PUT") {
+        const b = jsonBody();
+        return tauriInvoke("save_revisiones_cmd", { slug, aprobados: b.aprobados || {}, descartadas: b.descartadas || null });
+      }
       if (sub === "revisiones" && parts[4] === "aplicar" && method === "POST") return tauriInvoke("aplicar_revisiones_cmd", { slug });
       if (sub === "revisiones" && parts[5] === "generar" && method === "POST") return tauriInvoke("generar_revision_cmd", { slug, tipo: parts[4] });
       if (sub === "imagenes" && parts.length === 4 && method === "GET") return tauriInvoke("get_imagenes_cmd", { slug });
@@ -166,6 +187,8 @@
     if (!state.books.length) {
       state.slug = null;
       $("edition-meta").textContent = "Sin libros";
+      if ($("book-dropdown-label")) $("book-dropdown-label").textContent = "Sin libros";
+      if ($("book-dropdown-list")) $("book-dropdown-list").innerHTML = "";
       showEmpty(true);
       return;
     }
@@ -184,9 +207,52 @@
 
     state.slug = target;
     sel.value = target;
+    renderBookDropdown();
     updateEditionSummary();
     await loadPhase(state.phase);
   }
+
+  function renderBookDropdown() {
+    const listEl = $("book-dropdown-list");
+    const lblEl = $("book-dropdown-label");
+    if (!listEl || !lblEl) return;
+    const active = state.books.find((b) => b.slug === state.slug);
+    lblEl.textContent = active ? active.titulo : "Selecciona un libro";
+    listEl.innerHTML = state.books.map((b) => `
+      <button type="button" class="dropdown-item ${b.slug === state.slug ? "selected" : ""}" data-slug="${escapeHtml(b.slug)}">
+        <span>${escapeHtml(b.titulo)}</span>
+        <span class="dropdown-item-sub">${b.slug === state.slug ? "✓" : escapeHtml(b.formato || "")}</span>
+      </button>
+    `).join("");
+
+    listEl.querySelectorAll(".dropdown-item").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        $("book-dropdown-menu").classList.add("hidden");
+        $("book-dropdown-btn").setAttribute("aria-expanded", "false");
+        if (btn.dataset.slug === state.slug) return;
+        state.slug = btn.dataset.slug;
+        $("book-select").value = state.slug;
+        renderBookDropdown();
+        updateEditionSummary();
+        await loadPhase(state.phase);
+      });
+    });
+  }
+
+  $("book-dropdown-btn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    const menu = $("book-dropdown-menu");
+    const willOpen = menu.classList.contains("hidden");
+    menu.classList.toggle("hidden", !willOpen);
+    $("book-dropdown-btn").setAttribute("aria-expanded", String(willOpen));
+  });
+  document.addEventListener("click", (e) => {
+    const dd = $("book-dropdown");
+    if (dd && !dd.contains(e.target)) {
+      $("book-dropdown-menu").classList.add("hidden");
+      $("book-dropdown-btn").setAttribute("aria-expanded", "false");
+    }
+  });
 
   function showEmpty(isEmpty) {
     $("empty-state").classList.toggle("hidden", !isEmpty);
@@ -362,10 +428,45 @@
 
     updateTypeSample();
     updateKdpGutterHint();
+    loadLivePreviewManuscript();
     setFichaDirty(false);
   }
 
+  const DEMO_PREVIEW = {
+    chapter: "Capítulo 1 — El faro de basalto",
+    p1: "Cuando la niebla se retiraba de los acantilados de basalto, el archipiélago revelaba su verdadera geometría. No había en aquellas islas más cartografía que la memoria de los fareros ni otro compás que el silencio de la marea baja golpeando contra los muelles de piedra.",
+    p2: "Elías subió los sesenta y cuatro peldaños de hierro forjado sosteniendo la lámpara de petróleo con la mano izquierda. Afuera, el viento del noroeste azotaba los cristales curvos de la linterna con una insistencia casi humana.",
+    p3: "—Esta noche no volverá el correo —murmuró para sí mismo mientras comprobaba el nivel de aceite en el depósito de latón.",
+  };
+
+  async function loadLivePreviewManuscript() {
+    const badge = $("sample-source-badge");
+    try {
+      const data = await api(`/api/libros/${state.slug}/ingesta`);
+      const raw = (data && data.preview || "").trim();
+      if (!raw) throw new Error("empty");
+      const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const chLine = lines.find((l) => l.startsWith("# "));
+      const paras = lines.filter((l) => !l.startsWith("#") && l !== "***" && l !== "---" && !l.startsWith("<img") && !l.startsWith("!["));
+      $("live-chapter-title").textContent = chLine ? chLine.replace(/^#+\s*/, "") : DEMO_PREVIEW.chapter;
+      $("sample-text").textContent = paras[0] || DEMO_PREVIEW.p1;
+      $("sample-text-2").textContent = paras[1] || DEMO_PREVIEW.p2;
+      $("sample-text-3").textContent = paras[2] || DEMO_PREVIEW.p3;
+      if (badge) badge.textContent = "Capítulo 1 real";
+    } catch {
+      $("live-chapter-title").textContent = DEMO_PREVIEW.chapter;
+      $("sample-text").textContent = DEMO_PREVIEW.p1;
+      $("sample-text-2").textContent = DEMO_PREVIEW.p2;
+      $("sample-text-3").textContent = DEMO_PREVIEW.p3;
+      if (badge) badge.textContent = "Texto de demostración";
+    }
+  }
+
   const EDITORIAL_THEMES = {
+    romantica: { font: "EB Garamond", size: "11pt", lead: "1.38em", cap: "romantica", sep: "~ ♥ ~", cab: "clasica", sangria: "1.2em", capitular: false },
+    doble_pov: { font: "EB Garamond", size: "11pt", lead: "1.35em", cap: "doble_pov", sep: "• • •", cab: "minimalista", sangria: "1.2em", capitular: true },
+    romantasy: { font: "EB Garamond", size: "11pt", lead: "1.35em", cap: "romantasy", sep: "✦ · ✦", cab: "clasica", sangria: "1.2em", capitular: true },
+    intimo: { font: "EB Garamond", size: "11pt", lead: "1.42em", cap: "intimo", sep: "— ❧ —", cab: "ninguna", sangria: "1.2em", capitular: false },
     clasica: { font: "EB Garamond", size: "11pt", lead: "1.35em", cap: "clasico", sep: "* * *", cab: "clasica", sangria: "1.2em", capitular: false },
     fantasia: { font: "EB Garamond", size: "11pt", lead: "1.35em", cap: "ornamental", sep: "— ❖ —", cab: "clasica", sangria: "1.2em", capitular: true },
     contemporanea: { font: "Libertinus Serif", size: "10.5pt", lead: "1.35em", cap: "minimalista", sep: "linea", cab: "minimalista", sangria: "1.2em", capitular: false },
@@ -390,13 +491,14 @@
     $("f-capitular").checked = t.capitular;
     updateTypeSample();
     setFichaDirty(true);
-    showToast(`Tema aplicado: ${btn.querySelector("strong").textContent} (pulsa «Guardar ficha»)`);
+    showToast(`Tema aplicado: ${btn.querySelector("strong").textContent} (pulsa «Guardar diseño»)`);
   });
 
   $("preset-escena").addEventListener("click", (e) => {
     const btn = e.target.closest(".seg-btn");
     if (!btn) return;
     $("preset-escena").querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    updateTypeSample();
     setFichaDirty(true);
   });
 
@@ -404,10 +506,11 @@
     const btn = e.target.closest(".seg-btn");
     if (!btn) return;
     $("preset-cabecera").querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    updateTypeSample();
     setFichaDirty(true);
   });
 
-  $("f-capitular").addEventListener("change", () => setFichaDirty(true));
+  $("f-capitular").addEventListener("change", () => { updateTypeSample(); setFichaDirty(true); });
 
   $("f-portada-input").addEventListener("change", async (e) => {
     const file = e.target.files[0];
@@ -478,6 +581,7 @@
     const btn = e.target.closest(".preset-card");
     if (!btn) return;
     $("preset-capitulo").querySelectorAll(".preset-card").forEach((b) => b.classList.toggle("selected", b === btn));
+    updateTypeSample();
     setFichaDirty(true);
   });
 
@@ -500,14 +604,50 @@
     const font = $("f-fuente").value || "EB Garamond";
     const size = $("f-tamano").value || "11pt";
     const lead = $("f-interlineado").value || "1.35em";
-    $("sample-label").textContent = `Muestra tipográfica en vivo · ${font} ${size} · ${lead}`;
-    const p = $("sample-text");
-    p.style.fontFamily = `'${font}', 'EB Garamond', Georgia, serif`;
-    const pt = parseFloat(size) || 11;
-    p.style.fontSize = `${Math.max(13, Math.min(22, pt * 1.45))}px`;
-    p.style.lineHeight = lead.endsWith("em") ? parseFloat(lead) : 1.45;
+    const cap = $("preset-capitulo").querySelector(".preset-card.selected")?.dataset.cap || "clasico";
+    const sep = $("preset-escena").querySelector(".seg-btn.active")?.dataset.sep || "* * *";
+    const cab = $("preset-cabecera").querySelector(".seg-btn.active")?.dataset.cab || "clasica";
     const sangria = $("preset-sangria").querySelector(".seg-btn.active")?.dataset.sangria || "1.2em";
-    p.style.textIndent = sangria;
+    const capitular = $("f-capitular").checked;
+
+    $("sample-label").textContent = `Vista previa en vivo · ${font} ${size} · ${lead}`;
+    const page = $("live-book-page");
+    if (page) {
+      page.style.fontFamily = `'${font}', 'Newsreader', Georgia, serif`;
+      const pt = parseFloat(size) || 11;
+      const px = `${Math.max(13, Math.min(20, pt * 1.4))}px`;
+      const lh = lead.endsWith("em") ? parseFloat(lead) : 1.45;
+      ["sample-text", "sample-text-2", "sample-text-3"].forEach((id) => {
+        const el = $(id);
+        if (!el) return;
+        el.style.fontSize = px;
+        el.style.lineHeight = lh;
+      });
+      if ($("sample-text-2")) $("sample-text-2").style.textIndent = sangria;
+      const head = $("live-page-header");
+      if (head) head.textContent = cab === "clasica" ? ($("f-titulo").value.trim() || "Título de la Novela") : "";
+      const chHead = $("live-chapter-head");
+      if (chHead) chHead.className = `book-chapter-head ${cap}`;
+      if ($("live-chapter-cap")) $("live-chapter-cap").classList.toggle("hidden", !capitular);
+      const sepEl = $("live-scene-sep");
+      if (sepEl) {
+        sepEl.className = `book-scene-sep${sep === "linea" ? " linea" : ""}`;
+        sepEl.textContent = sep === "linea" ? "" : sep;
+      }
+      const foot = $("live-page-footer");
+      if (foot) {
+        foot.className = `book-page-footer${cab === "minimalista" ? " minimalista" : ""}`;
+        foot.style.visibility = cab === "ninguna" ? "hidden" : "visible";
+      }
+    }
+
+    // Actualizar resúmenes de los 3 acordeones
+    const fmt = $("preset-formato").querySelector(".preset-card.selected")?.dataset.formato || "manual";
+    const fmtTxt = fmt === "manual" ? `${$("f-ancho").value} × ${$("f-alto").value}` : fmtLabel(fmt);
+    if ($("acc-fmt-summary")) $("acc-fmt-summary").textContent = `${fmtTxt} · Sangrado ${$("f-sangrado").value || "0mm"} · Lomo ${$("f-m-int").value || "2.2cm"}`;
+    if ($("acc-typ-summary")) $("acc-typ-summary").textContent = `${font} ${size} · Capítulo ${cap} · ${sep === "linea" ? "Línea" : sep}`;
+    const extras = [$("f-mostrar-creditos").checked ? "Créditos" : "", $("f-dedicatoria").value.trim() ? "Dedicatoria" : "", $("f-epigrafe").value.trim() ? "Epígrafe" : "", $("f-isbn-papel").value.trim() ? "ISBN" : ""].filter(Boolean);
+    if ($("acc-meta-summary")) $("acc-meta-summary").textContent = extras.length ? extras.join(" · ") : "Sin preliminares extra";
   }
 
   $("preset-formato").addEventListener("click", (e) => {
@@ -628,43 +768,107 @@
       agradecimientos: $("f-agradecimientos").value.trim(),
       biografia_autor: $("f-biografia").value.trim(),
     };
+    const saveBtn = $("btn-save-ficha");
+    const prevTxt = saveBtn.textContent;
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Guardando...";
     try {
       const res = await api(`/api/libros/${state.slug}/ficha`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ficha }),
       });
-      showToast(
-        res.main_typ_sincronizado
-          ? "Guardado en libro.yaml y sincronizado con main.typ"
-          : "Guardado en libro.yaml"
-      );
+      if (res.main_typ_sincronizado && isTauri()) {
+        saveBtn.textContent = "Actualizando PDF...";
+        await tauriInvoke("compile_book_cmd", { slug: state.slug, target: "pdf" });
+        showToast("Diseño guardado y PDF actualizado ✓");
+      } else {
+        showToast(res.main_typ_sincronizado ? "Diseño guardado y sincronizado con main.typ" : "Diseño guardado en libro.yaml");
+      }
       await loadBooks(state.slug);
     } catch (err) {
       showToast(err.message, true);
+    } finally {
+      saveBtn.textContent = prevTxt;
     }
   });
 
-  // ---- FASE 01: Ingesta ----
+  // ---- FASE 01: Manuscrito y Capítulos ----
+  let msDirty = false;
+  function setMsDirty(dirty) {
+    msDirty = dirty;
+    const btn = $("btn-save-manuscrito");
+    if (btn) btn.disabled = !dirty;
+  }
+
+  function renderManuscriptOutline(text) {
+    const words = (text || "").trim() ? (text.trim().split(/\s+/).length) : 0;
+    const pages = Math.max(0, Math.round(words / 280));
+    const lines = (text || "").split(/\r?\n/);
+    const chapters = [];
+    let offset = 0;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (/^#\s+/.test(line)) {
+        chapters.push({ title: line.replace(/^#\s+/, "").trim() || "(Sin título)", lineIdx: i, offset, words: 0 });
+      } else if (chapters.length > 0 && line.trim()) {
+        chapters[chapters.length - 1].words += line.trim().split(/\s+/).length;
+      }
+      offset += line.length + 1;
+    }
+
+    if ($("ms-stat-words")) $("ms-stat-words").textContent = words.toLocaleString("es-ES");
+    if ($("ms-stat-chapters")) $("ms-stat-chapters").textContent = String(chapters.length);
+    if ($("ms-stat-pages")) $("ms-stat-pages").textContent = pages ? `~${pages}` : "0";
+
+    const alerts = [];
+    if (words > 0 && chapters.length === 0) {
+      alerts.push("No se detectaron capítulos con «# ». Si en Word usaste negrita en vez de Título 1, añade «# » delante de cada capítulo.");
+    } else {
+      const shortCh = chapters.filter((c) => c.words > 0 && c.words < 250);
+      if (shortCh.length) alerts.push(`${shortCh.length} capítulo(s) muy corto(s) (< 250 palabras): revisa si hay saltos sueltos.`);
+      const longCh = chapters.filter((c) => c.words > 6500);
+      if (longCh.length) alerts.push(`${longCh.length} capítulo(s) muy largo(s) (> 6.500 palabras).`);
+    }
+    const alertsBox = $("ms-alerts");
+    if (alertsBox) {
+      alertsBox.classList.toggle("hidden", alerts.length === 0);
+      alertsBox.innerHTML = alerts.map((a) => `<div class="ms-alert-item">${escapeHtml(a)}</div>`).join("");
+    }
+
+    const list = $("ms-chapter-list");
+    if (list) {
+      if (!chapters.length) {
+        list.innerHTML = `<div class="mono-meta" style="padding:12px">Sin capítulos detectados todavía.</div>`;
+      } else {
+        list.innerHTML = chapters.map((c, idx) => `
+          <button type="button" class="ms-ch-btn" data-offset="${c.offset}" title="${escapeHtml(c.title)}">
+            <span class="ms-ch-title">${idx + 1}. ${escapeHtml(c.title)}</span>
+            <span class="ms-ch-meta">${c.words.toLocaleString("es-ES")} pal.</span>
+          </button>
+        `).join("");
+        list.querySelectorAll(".ms-ch-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const ed = $("manuscrito-editor");
+            const pos = parseInt(btn.dataset.offset, 10) || 0;
+            ed.focus();
+            ed.setSelectionRange(pos, pos);
+            const approxLines = ed.value.slice(0, pos).split("\n").length;
+            ed.scrollTop = Math.max(0, (approxLines - 3) * 26);
+          });
+        });
+      }
+    }
+  }
+
   async function loadIngesta() {
     const data = await api(`/api/libros/${state.slug}/ingesta`);
     const ul = $("docx-list");
     const hasDocx = data.docx_files.length > 0;
     ul.innerHTML = hasDocx
       ? data.docx_files.map((f) => `<li>${escapeHtml(f)}</li>`).join("")
-      : `<li style="color:var(--muted)">Ningún .docx todavía</li>`;
+      : `<li style="color:var(--muted)">Ningún original todavía</li>`;
     $("btn-import-docx").disabled = !hasDocx;
-
-    const dz = $("dropzone");
-    if (hasDocx) {
-      dz.classList.add("loaded");
-      $("dropzone-title").textContent = `Archivo listo: ${data.docx_files[0]}`;
-      $("dropzone-sub").textContent = "Haz clic o arrastra otro .docx para sustituirlo en 01_original/.";
-    } else {
-      dz.classList.remove("loaded");
-      $("dropzone-title").textContent = "Arrastra aquí tu archivo .docx";
-      $("dropzone-sub").innerHTML = "O haz clic para seleccionarlo. Se guarda intacto en <code>01_original/</code>.";
-    }
 
     const { ficha } = await api(`/api/libros/${state.slug}/ficha`);
     state.ficha = ficha;
@@ -673,14 +877,119 @@
     $("btn-import-gdocs").disabled = !hasUrl;
     $("drive-help-box").classList.add("hidden");
     $("drive-status").textContent = ficha.drive_url
-      ? "Enlace guardado. Pulsa «Traer desde Google Docs» para volver a descargarlo."
+      ? "Enlace guardado. Pulsa «Traer desde Google Docs» para actualizar."
       : "";
 
-    $("ingesta-stats").textContent = data.preview
-      ? `${data.capitulos} capítulos · ${data.imagenes.length} imágenes`
-      : "Sin importar";
-    $("manuscrito-preview").textContent = data.preview || "Aún no se ha importado ningún manuscrito.";
+    const content = data.contenido || "";
+    const hasText = Boolean(content.trim());
+    $("ms-empty-drop").classList.toggle("hidden", hasText);
+    $("ms-workspace").classList.toggle("hidden", !hasText);
+    $("manuscrito-editor").value = content;
+    setMsDirty(false);
+    $("ingesta-stats").textContent = data.imagenes.length ? `${data.imagenes.length} imágenes` : "";
+    renderManuscriptOutline(content);
   }
+
+  $("btn-toggle-gdocs").addEventListener("click", () => {
+    $("gdocs-bar").classList.toggle("hidden");
+    if (!$("gdocs-bar").classList.contains("hidden")) $("drive-url-input").focus();
+  });
+
+  $("manuscrito-editor").addEventListener("input", (e) => {
+    setMsDirty(true);
+    renderManuscriptOutline(e.target.value);
+    if (!$("ms-find-bar").classList.contains("hidden")) computeMsFindMatches(false);
+  });
+
+  // Buscador en el editor limpio (Ctrl+F / Cmd+F)
+  let msFindMatches = [];
+  let msFindIdx = -1;
+
+  function computeMsFindMatches(jumpToFirst = true) {
+    const q = ($("ms-find-input").value || "").trim().toLowerCase();
+    const hay = ($("manuscrito-editor").value || "").toLowerCase();
+    msFindMatches = [];
+    if (q) {
+      let start = 0;
+      while (true) {
+        const idx = hay.indexOf(q, start);
+        if (idx === -1) break;
+        msFindMatches.push({ pos: idx, len: q.length });
+        start = idx + Math.max(1, q.length);
+      }
+    }
+    if (!msFindMatches.length) {
+      msFindIdx = -1;
+      $("ms-find-count").textContent = q ? "0 / 0" : "";
+      return;
+    }
+    if (jumpToFirst || msFindIdx < 0 || msFindIdx >= msFindMatches.length) msFindIdx = 0;
+    selectMsFindMatch(msFindIdx, false);
+  }
+
+  function selectMsFindMatch(idx, focusEditor = true) {
+    if (!msFindMatches.length) return;
+    msFindIdx = (idx + msFindMatches.length) % msFindMatches.length;
+    const m = msFindMatches[msFindIdx];
+    const ed = $("manuscrito-editor");
+    $("ms-find-count").textContent = `${msFindIdx + 1} / ${msFindMatches.length}`;
+    ed.setSelectionRange(m.pos, m.pos + m.len);
+    const ratio = m.pos / Math.max(1, ed.value.length);
+    ed.scrollTop = Math.max(0, Math.round(ratio * ed.scrollHeight - ed.clientHeight * 0.35));
+    if (focusEditor) ed.focus();
+  }
+
+  function openMsFindBar() {
+    $("ms-find-bar").classList.remove("hidden");
+    const ed = $("manuscrito-editor");
+    const sel = ed.value.slice(ed.selectionStart, ed.selectionEnd).trim();
+    if (sel && sel.length < 80 && !sel.includes("\n")) $("ms-find-input").value = sel;
+    $("ms-find-input").focus();
+    $("ms-find-input").select();
+    computeMsFindMatches(true);
+  }
+
+  $("btn-ms-find-open").addEventListener("click", openMsFindBar);
+  $("btn-ms-find-close").addEventListener("click", () => {
+    $("ms-find-bar").classList.add("hidden");
+    $("manuscrito-editor").focus();
+  });
+  $("ms-find-input").addEventListener("input", () => computeMsFindMatches(true));
+  $("btn-ms-find-next").addEventListener("click", () => selectMsFindMatch(msFindIdx + 1, true));
+  $("btn-ms-find-prev").addEventListener("click", () => selectMsFindMatch(msFindIdx - 1, true));
+  $("ms-find-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (!msFindMatches.length) computeMsFindMatches(true);
+      selectMsFindMatch(e.shiftKey ? msFindIdx - 1 : msFindIdx, true);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      $("ms-find-bar").classList.add("hidden");
+      $("manuscrito-editor").focus();
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && state.phase === "ingesta") {
+      e.preventDefault();
+      openMsFindBar();
+    }
+  });
+
+  $("btn-save-manuscrito").addEventListener("click", async () => {
+    if (!state.slug) return;
+    try {
+      const res = await api(`/api/libros/${state.slug}/manuscrito`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contenido: $("manuscrito-editor").value }),
+      });
+      setMsDirty(false);
+      showToast(`Manuscrito guardado (${res.capitulos} capítulos · ${res.palabras.toLocaleString("es-ES")} palabras)`);
+      await loadBooks(state.slug);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
 
   $("drive-url-input").addEventListener("input", (e) => {
     const hasUrl = Boolean(e.target.value.trim());
@@ -738,9 +1047,10 @@
         headers: { "Content-Type": "application/octet-stream" },
         body: buf,
       });
-      showToast(`Subido ${file.name} — importando manuscrito...`);
+      showToast(`Subido ${file.name} — importando y sincronizando maquetación...`);
       const res = await api(`/api/libros/${state.slug}/importar`, { method: "POST" });
-      showToast(`Listo: ${res.capitulos} capítulos y ${res.imagenes.length} imágenes importadas`);
+      await api(`/api/libros/${state.slug}/regenerar-typ`, { method: "POST" }).catch(() => {});
+      showToast(`Listo: ${res.capitulos} capítulos y ${res.imagenes.length} imágenes importadas (maquetación sincronizada)`);
       await loadBooks(state.slug);
     } catch (err) {
       showToast(err.message, true);
@@ -760,7 +1070,8 @@
   $("btn-import-docx").addEventListener("click", async () => {
     try {
       const res = await api(`/api/libros/${state.slug}/importar`, { method: "POST" });
-      showToast(`Importado: ${res.capitulos} capítulos, ${res.imagenes.length} imágenes`);
+      await api(`/api/libros/${state.slug}/regenerar-typ`, { method: "POST" }).catch(() => {});
+      showToast(`Reimportado y sincronizado: ${res.capitulos} capítulos, ${res.imagenes.length} imágenes`);
       await loadBooks(state.slug);
     } catch (err) {
       showToast(err.message, true);
@@ -801,30 +1112,42 @@
     let readyToApply = 0;
     for (const k of Object.keys(state.revisiones)) {
       const list = state.revisiones[k] || [];
-      const ok = list.filter((i) => i.aprobado).length;
-      readyToApply += list.filter((i) => i.aprobado && !i.aplicada).length;
+      const active = list.filter((i) => !i.descartada);
+      const pending = active.filter((i) => !i.aplicada).length;
+      readyToApply += active.filter((i) => i.aprobado && !i.aplicada).length;
       if (list.length > 0) doneCount++;
-      $(`cnt-${k}`).textContent = list.length ? `${ok}/${list.length}` : "0";
+      $(`cnt-${k}`).textContent = list.length ? `${pending} pend.` : "0";
     }
     renderRevRing(doneCount);
     const applyBtn = $("btn-apply-rev");
     if (applyBtn) {
       applyBtn.disabled = readyToApply === 0;
       applyBtn.textContent = readyToApply > 5
-        ? `Aplicar 5 siguientes (${readyToApply} pendientes)`
+        ? `Aplicar 5 siguientes (${readyToApply} pend.)`
         : (readyToApply > 0 ? `Aplicar aprobadas (${readyToApply})` : "Aplicar aprobadas");
+    }
+    const allBtn = $("btn-rev-all");
+    if (allBtn) {
+      const missing = Object.keys(state.revisiones).filter((k) => !(state.revisiones[k] || []).length).length;
+      allBtn.querySelector("span").textContent = missing > 0
+        ? `Analizar libro completo (${missing} ${missing === 1 ? "pendiente" : "pendientes"})`
+        : "Reanalizar libro completo";
     }
   }
 
   async function autoSaveRevisiones() {
     const aprobados = {};
+    const descartadas = [];
     for (const list of Object.values(state.revisiones)) {
-      for (const it of list) aprobados[it.id] = Boolean(it.aprobado);
+      for (const it of list) {
+        aprobados[it.id] = Boolean(it.aprobado);
+        if (it.descartada) descartadas.push(it.id);
+      }
     }
     await api(`/api/libros/${state.slug}/revisiones`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ aprobados }),
+      body: JSON.stringify({ aprobados, descartadas }),
     });
   }
 
@@ -836,11 +1159,47 @@
   }
 
   $("rev-tabs").addEventListener("click", (e) => {
-    const btn = e.target.closest(".tab-btn");
+    const btn = e.target.closest(".rev-cat-card");
     if (!btn) return;
     state.activeRevTab = btn.dataset.rev;
-    $("rev-tabs").querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    $("rev-tabs").querySelectorAll(".rev-cat-card").forEach((b) => b.classList.toggle("active", b === btn));
     renderRevisionTab();
+  });
+
+  $("btn-rev-all").addEventListener("click", async () => {
+    if (!state.slug) return;
+    if (!hasActiveAiKey()) {
+      showToast("Configura primero tu API key de Gemini o Claude en Ajustes → Inteligencia Artificial", true);
+      openSettingsModal("ia");
+      return;
+    }
+    const allTypes = ["ortotipografia", "ortografia", "referencias", "estilo"];
+    const missing = allTypes.filter((t) => !(state.revisiones[t] || []).length);
+    if (!missing.length) {
+      const ok = await askConfirm(
+        "Reanalizar libro completo",
+        "Ya tienes las 4 revisiones generadas. ¿Quieres volver a analizar el libro completo con la IA y regenerar los 4 informes?",
+        "Reanalizar"
+      );
+      if (!ok) return;
+    }
+    const toRun = missing.length ? missing : allTypes;
+    const btn = $("btn-rev-all");
+    btn.disabled = true;
+    try {
+      for (let i = 0; i < toRun.length; i++) {
+        const tipo = toRun[i];
+        btn.querySelector("span").textContent = `Analizando ${tipo} (${i + 1}/${toRun.length})...`;
+        await api(`/api/libros/${state.slug}/revisiones/${tipo}/generar`, { method: "POST" });
+        await loadRevisiones();
+      }
+      showToast("Análisis completo del libro finalizado ✓");
+    } catch (err) {
+      showToast(err.message, true);
+    } finally {
+      btn.disabled = false;
+      updateRevTabCounts();
+    }
   });
 
   const REV_DESCRIPTIONS = {
@@ -897,44 +1256,58 @@
       return;
     }
     const appliedCount = items.filter((i) => i.aplicada).length;
-    const approvedWaitCount = items.filter((i) => i.aprobado && !i.aplicada).length;
-    const pendingAllCount = items.filter((i) => !i.aplicada).length;
+    const dismissedCount = items.filter((i) => i.descartada).length;
+    const approvedWaitCount = items.filter((i) => i.aprobado && !i.aplicada && !i.descartada).length;
+    const pendingAllCount = items.filter((i) => !i.aplicada && !i.descartada).length;
+    $("rev-summary").textContent = `${pendingAllCount} pendientes`;
+
     const filtered = items
       .map((it, idx) => ({ it, idx }))
       .filter(({ it }) => {
         if (revFilter === "all") return true;
-        if (revFilter === "pending") return !it.aplicada;
-        if (revFilter === "approved") return it.aprobado && !it.aplicada;
+        if (revFilter === "pending") return !it.aplicada && !it.descartada;
+        if (revFilter === "approved") return it.aprobado && !it.aplicada && !it.descartada;
         if (revFilter === "applied") return it.aplicada;
+        if (revFilter === "dismissed") return it.descartada;
         return true;
       });
 
     const filterBar = `
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--hairline)">
+      <div class="rev-toolbar">
         <div class="seg-group">
           <button type="button" class="seg-btn ${revFilter === "pending" ? "active" : ""}" data-rf="pending">Pendientes (${pendingAllCount})</button>
-          <button type="button" class="seg-btn ${revFilter === "all" ? "active" : ""}" data-rf="all">Todas (${items.length})</button>
           <button type="button" class="seg-btn ${revFilter === "approved" ? "active" : ""}" data-rf="approved">Aprobadas (${approvedWaitCount})</button>
           <button type="button" class="seg-btn ${revFilter === "applied" ? "active" : ""}" data-rf="applied">Aplicadas (${appliedCount})</button>
+          <button type="button" class="seg-btn ${revFilter === "dismissed" ? "active" : ""}" data-rf="dismissed">Descartadas (${dismissedCount})</button>
+          <button type="button" class="seg-btn ${revFilter === "all" ? "active" : ""}" data-rf="all">Todas (${items.length})</button>
         </div>
+        ${revFilter === "pending" && filtered.length ? `<button type="button" id="btn-approve-visible" class="btn btn-outline btn-sm">Aprobar todas visibles</button>` : ""}
       </div>`;
 
-    container.innerHTML = filterBar + (filtered.length ? filtered.map(({ it, idx }) => `
-      <div class="rev-row" data-idx="${idx}" style="grid-template-columns:28px 1fr;${it.aplicada ? "opacity:0.65" : ""}">
-        <input type="checkbox" class="rev-check" ${it.aprobado ? "checked" : ""} ${it.aplicada ? "disabled title='Ya aplicada en el manuscrito'" : ""} />
+    container.innerHTML = filterBar + (filtered.length ? filtered.map(({ it, idx }) => {
+      const cardCls = it.aplicada ? "applied" : (it.descartada ? "dismissed" : (it.aprobado ? "approved" : ""));
+      return `
+      <div class="rev-card ${cardCls}" data-idx="${idx}">
         <div>
-          <div>
+          <div class="rev-card-meta">
             <span class="rev-badge">${escapeHtml(it.ubicacion)}</span>
-            ${it.aplicada ? `<span class="rev-badge" style="color:#166534;border-color:#166534">APLICADA</span>` : (it.aprobado ? `<span class="rev-badge" style="color:var(--accent);border-color:var(--accent);background:#FAF3EE;font-weight:500">PENDIENTE DE APLICAR</span>` : "")}
-            <span class="rev-diff">
-              ${it.original ? `<span class="rev-old">${escapeHtml(it.original)}</span> → ` : ""}
-              <span class="rev-new">${escapeHtml(it.sugerencia)}</span>
-            </span>
+            ${it.aplicada ? `<span class="rev-badge ok">Aplicada</span>` : (it.descartada ? `<span class="rev-badge">Descartada</span>` : (it.aprobado ? `<span class="rev-badge pending">Lista para aplicar</span>` : ""))}
+          </div>
+          <div class="rev-diff">
+            ${it.original ? `<span class="rev-old">${escapeHtml(it.original)}</span> → ` : ""}
+            <span class="rev-new">${escapeHtml(it.sugerencia)}</span>
           </div>
           ${it.motivo ? `<div class="rev-rationale">${escapeHtml(it.motivo)}</div>` : ""}
         </div>
-      </div>
-    `).join("") : `<div class="rev-empty"><p class="body-muted">No hay elementos en este filtro.</p></div>`);
+        <div class="rev-card-actions">
+          ${it.aplicada ? "" : (it.descartada
+            ? `<button type="button" class="btn btn-outline btn-sm btn-rev-restore">Restaurar</button>`
+            : `<button type="button" class="btn ${it.aprobado ? "btn-vermilion" : "btn-outline"} btn-sm btn-rev-approve">${it.aprobado ? "Aprobada ✓" : "Aprobar"}</button>
+               <button type="button" class="btn btn-outline btn-sm btn-rev-jump" title="Ir a este fragmento en 01 Manuscrito">Ir al texto</button>
+               <button type="button" class="btn btn-outline btn-sm btn-rev-dismiss" title="Ocultar esta sugerencia">Descartar</button>`)}
+        </div>
+      </div>`;
+    }).join("") : `<div class="rev-empty"><p class="body-muted">No hay sugerencias en este filtro.</p></div>`);
 
     container.querySelectorAll("[data-rf]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -943,12 +1316,116 @@
       });
     });
 
-    container.querySelectorAll(".rev-row").forEach((row) => {
-      const idx = Number(row.dataset.idx);
-      const chk = row.querySelector(".rev-check");
-      if (chk && !chk.disabled) {
-        chk.addEventListener("change", async (e) => {
-          items[idx].aprobado = e.target.checked;
+    const appVis = $("btn-approve-visible");
+    if (appVis) {
+      appVis.addEventListener("click", async () => {
+        for (const { it } of filtered) {
+          if (!it.aplicada && !it.descartada) it.aprobado = true;
+        }
+        updateRevTabCounts();
+        renderRevisionTab();
+        try { await autoSaveRevisiones(); } catch (err) { showToast(err.message, true); }
+      });
+    }
+
+    container.querySelectorAll(".rev-card").forEach((card) => {
+      const idx = Number(card.dataset.idx);
+      const btnApp = card.querySelector(".btn-rev-approve");
+      if (btnApp) {
+        btnApp.addEventListener("click", async () => {
+          items[idx].aprobado = !items[idx].aprobado;
+          updateRevTabCounts();
+          renderRevisionTab();
+          try { await autoSaveRevisiones(); } catch (err) { showToast(err.message, true); }
+        });
+      }
+      const btnJump = card.querySelector(".btn-rev-jump");
+      if (btnJump) {
+        btnJump.addEventListener("click", async () => {
+          const item = items[idx];
+          state.phase = "ingesta";
+          document.querySelectorAll(".phase-item").forEach((b) => b.classList.toggle("active", b.dataset.phase === "ingesta"));
+          await loadPhase("ingesta");
+          const ed = $("manuscrito-editor");
+          if (!ed) return;
+          const hay = ed.value || "";
+          const rawNeedle = (item.original || "").trim().replace(/^[`"«'"]|[`"»'"]$/g, "").trim();
+
+          const findFlex = (phrase) => {
+            if (!phrase) return null;
+            const exact = hay.indexOf(phrase);
+            if (exact >= 0) return { pos: exact, len: phrase.length };
+            const words = phrase.split(/\s+/).filter(Boolean);
+            if (!words.length) return null;
+            const pat = words
+              .map((w) => {
+                const esc = w.replace(/^[*_]+|[*_]+$/g, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+                return `\\\\?[*_]*${esc.replace(/^(-|—)/, "\\\\?[-—–]\\s*")}[*_]*`;
+              })
+              .join("[\\s*_\\\\]+");
+            try {
+              const m = new RegExp(pat, "i").exec(hay);
+              if (m) return { pos: m.index, len: m[0].length };
+            } catch {}
+            // Fallback por palabras limpias sin guiones ni puntuación inicial
+            const coreWords = phrase.replace(/[^\p{L}\p{N}\s]+/gu, " ").trim().split(/\s+/).filter((w) => w.length >= 2);
+            if (coreWords.length >= 2) {
+              const corePat = coreWords
+                .slice(0, 5)
+                .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+                .join("[^\\p{L}\\p{N}]+");
+              try {
+                const m2 = new RegExp(corePat, "iu").exec(hay);
+                if (m2) return { pos: m2.index, len: m2[0].length };
+              } catch {}
+            }
+            return null;
+          };
+
+          let found = findFlex(rawNeedle);
+          if (!found && rawNeedle) {
+            const words = rawNeedle.split(/\s+/).filter(Boolean);
+            if (words.length > 3) found = findFlex(words.slice(0, 4).join(" "));
+            if (!found && words.length > 3) found = findFlex(words.slice(-4).join(" "));
+          }
+
+          let fellBackToChapter = false;
+          if (!found && item.ubicacion) {
+            const loc = item.ubicacion.replace(/^Cap\.?\s*/i, "").trim();
+            const pos = hay.toLowerCase().indexOf(loc.toLowerCase());
+            if (pos >= 0) {
+              found = { pos, len: loc.length };
+              fellBackToChapter = true;
+            }
+          }
+
+          ed.focus();
+          if (found) {
+            ed.setSelectionRange(found.pos, found.pos + Math.max(found.len, 1));
+            const ratio = found.pos / Math.max(1, hay.length);
+            ed.scrollTop = Math.max(0, Math.round(ratio * ed.scrollHeight - ed.clientHeight * 0.35));
+            showToast(fellBackToChapter
+              ? "No coincidió la frase exacta; situado en el inicio del capítulo."
+              : "Fragmento exacto seleccionado en 01 Manuscrito");
+          } else {
+            showToast("No se encontró el fragmento exacto; puedes buscarlo en el editor.", true);
+          }
+        });
+      }
+      const btnDis = card.querySelector(".btn-rev-dismiss");
+      if (btnDis) {
+        btnDis.addEventListener("click", async () => {
+          items[idx].descartada = true;
+          items[idx].aprobado = false;
+          updateRevTabCounts();
+          renderRevisionTab();
+          try { await autoSaveRevisiones(); } catch (err) { showToast(err.message, true); }
+        });
+      }
+      const btnRes = card.querySelector(".btn-rev-restore");
+      if (btnRes) {
+        btnRes.addEventListener("click", async () => {
+          items[idx].descartada = false;
           updateRevTabCounts();
           renderRevisionTab();
           try { await autoSaveRevisiones(); } catch (err) { showToast(err.message, true); }
@@ -964,7 +1441,11 @@
     btn.textContent = "Aplicando...";
     try {
       const res = await api(`/api/libros/${state.slug}/revisiones/aplicar`, { method: "POST" });
-      showToast(`Aplicadas ${res.aplicadas} al manuscrito${res.manuales ? ` (${res.manuales} siguen pendientes)` : ""}.`);
+      if (res.aplicadas === 0 && res.manuales > 0) {
+        showToast(res.motivo_pendientes || "No se pudo aplicar automáticamente porque el fragmento no coincide exactamente en manuscrito.md.", true);
+      } else {
+        showToast(`Aplicadas ${res.aplicadas} al manuscrito${res.manuales ? ` (${res.manuales} pendientes: ${res.motivo_pendientes || "requieren edición manual"})` : ""}.`);
+      }
       await loadRevisiones();
     } catch (err) {
       showToast(err.message, true);
@@ -1034,7 +1515,8 @@
         else openInsertImageModal("galeradas", name);
       });
       card.querySelector(".btn-img-delete").addEventListener("click", async () => {
-        if (!confirm(`¿Eliminar la imagen "${name}" de 02_manuscrito/imagenes/?`)) return;
+        const ok = await askConfirm("Eliminar imagen", `¿Eliminar "${name}" de 02_manuscrito/imagenes/?`, "Eliminar");
+        if (!ok) return;
         try {
           await api(`/api/libros/${state.slug}/imagenes/${encodeURIComponent(name)}`, { method: "DELETE" });
           showToast(`Imagen eliminada: ${name}`);
@@ -1048,18 +1530,85 @@
 
   let maqPdfDoc = null;
   let maqPdfPage = 1;
-  let maqViewMode = "preview"; // "preview" | "code"
+  let maqPdfTextCache = new Map();
+  let maqViewMode = "preview"; // "preview" | "thumbs" | "code"
+
+  $("maq-side-tabs").addEventListener("click", (e) => {
+    const btn = e.target.closest(".seg-btn");
+    if (!btn) return;
+    const tab = btn.dataset.mside;
+    $("maq-side-tabs").querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    $("maq-panel-chapters").classList.toggle("hidden", tab !== "chapters");
+    $("maq-panel-imgs").classList.toggle("hidden", tab !== "imgs");
+  });
 
   function setMaqViewMode(mode) {
     maqViewMode = mode;
     $("maq-mode-tabs").querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.maqTab === mode));
     const isCode = mode === "code";
-    $("maq-preview-pane").classList.toggle("hidden", isCode);
-    $("maq-preview-nav").classList.toggle("hidden", isCode);
+    const isThumbs = mode === "thumbs";
+    const isEpub = mode === "epub";
+    $("maq-preview-pane").classList.toggle("hidden", isCode || isThumbs || isEpub);
+    $("maq-thumbs-pane").classList.toggle("hidden", !isThumbs);
+    $("maq-preview-nav").classList.toggle("hidden", isCode || isThumbs || isEpub);
     $("main-typ-editor").classList.toggle("hidden", !isCode);
     $("quick-typ-bar").classList.toggle("hidden", !isCode);
     $("btn-save-typ").classList.toggle("hidden", !isCode);
+    if ($("maq-epub-pane")) $("maq-epub-pane").classList.toggle("hidden", !isEpub);
+    if (isThumbs) renderMaqThumbnails();
+    if (isEpub) loadEpubEditor();
   }
+
+  async function loadEpubEditor() {
+    if (!state.slug || !isTauri()) return;
+    try {
+      const data = await tauriInvoke("get_epub_md_cmd", { slug: state.slug });
+      $("epub-md-editor").value = data.contenido || "";
+      $("epub-mode-badge").textContent = data.personalizado
+        ? "Edición independiente (04_maquetacion/epub.md)"
+        : "Sincronizado con manuscrito.md (al guardar se personaliza solo el EPUB)";
+      $("btn-reset-epub-md").classList.toggle("hidden", !data.personalizado);
+    } catch (err) {
+      showToast(String(err), true);
+    }
+  }
+
+  $("btn-save-epub-md").addEventListener("click", async () => {
+    if (!state.slug || !isTauri()) return;
+    const btn = $("btn-save-epub-md");
+    const prev = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Compilando EPUB...";
+    try {
+      await tauriInvoke("save_epub_md_cmd", { slug: state.slug, contenido: $("epub-md-editor").value });
+      const res = await tauriInvoke("compile_book_cmd", { slug: state.slug, target: "epub" });
+      showToast(res.epub_ok ? "Edición digital guardada y EPUB compilado ✓" : (res.logs || []).join(" · "), !res.epub_ok);
+      await loadEpubEditor();
+    } catch (err) {
+      showToast(String(err), true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = prev;
+    }
+  });
+
+  $("btn-reset-epub-md").addEventListener("click", async () => {
+    if (!state.slug || !isTauri()) return;
+    const ok = await askConfirm(
+      "Volver a sincronizar EPUB",
+      "¿Descartar los cambios exclusivos del EPUB y volver a sincronizarlo con manuscrito.md?",
+      "Sincronizar"
+    );
+    if (!ok) return;
+    try {
+      await tauriInvoke("reset_epub_md_cmd", { slug: state.slug });
+      await tauriInvoke("compile_book_cmd", { slug: state.slug, target: "epub" });
+      showToast("EPUB vuelto a sincronizar con manuscrito.md");
+      await loadEpubEditor();
+    } catch (err) {
+      showToast(String(err), true);
+    }
+  });
   $("maq-mode-tabs").addEventListener("click", (e) => {
     const btn = e.target.closest(".seg-btn");
     if (btn) setMaqViewMode(btn.dataset.maqTab);
@@ -1069,13 +1618,66 @@
     if (!maqPdfDoc) return;
     const total = maqPdfDoc.numPages;
     maqPdfPage = Math.max(1, Math.min(maqPdfPage, total));
-    $("mprev-indicator").textContent = `Pág. ${maqPdfPage} / ${total}`;
+    $("mprev-indicator").textContent = `Pág. ${maqPdfPage} de ${total}`;
     const page = await maqPdfDoc.getPage(maqPdfPage);
-    const viewport = page.getViewport({ scale: 1.05 });
+    const viewport = page.getViewport({ scale: 1.08 });
     const canvas = $("mprev-canvas");
     canvas.width = viewport.width;
     canvas.height = viewport.height;
     await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+  }
+
+  async function renderMaqThumbnails() {
+    const grid = $("maq-thumbs-grid");
+    if (!grid) return;
+    if (!maqPdfDoc) {
+      grid.innerHTML = `<div class="body-muted" style="grid-column:1/-1;text-align:center;padding:32px">Pulsa <strong>«Generar PDF y EPUB»</strong> para ver las miniaturas de tus páginas.</div>`;
+      return;
+    }
+    const total = maqPdfDoc.numPages;
+    grid.innerHTML = "";
+    for (let p = 1; p <= total; p++) {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `maq-thumb-card${p === maqPdfPage ? " active" : ""}`;
+      card.innerHTML = `<canvas></canvas><span class="maq-thumb-num">Pág. ${p}</span>`;
+      card.addEventListener("click", () => {
+        maqPdfPage = p;
+        setMaqViewMode("preview");
+        renderMaqPreviewPage();
+      });
+      grid.appendChild(card);
+      const canvas = card.querySelector("canvas");
+      maqPdfDoc.getPage(p).then((page) => {
+        const vp = page.getViewport({ scale: 0.32 });
+        canvas.width = vp.width;
+        canvas.height = vp.height;
+        return page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+      }).catch(() => {});
+    }
+  }
+
+  async function findPageForChapterTitle(title) {
+    if (!maqPdfDoc || !title) return null;
+    const needle = title.trim().toLowerCase().replace(/\s+/g, " ");
+    const shortNeedle = needle.slice(0, 28);
+    for (let p = 1; p <= maqPdfDoc.numPages; p++) {
+      let txt = maqPdfTextCache.get(p);
+      if (txt === undefined) {
+        try {
+          const page = await maqPdfDoc.getPage(p);
+          const content = await page.getTextContent();
+          txt = content.items.map((it) => it.str || "").join(" ").replace(/\s+/g, " ").toLowerCase();
+        } catch {
+          txt = "";
+        }
+        maqPdfTextCache.set(p, txt);
+      }
+      if (txt.includes(needle) || (shortNeedle.length >= 6 && txt.includes(shortNeedle))) {
+        return p;
+      }
+    }
+    return null;
   }
 
   $("btn-mprev-prev").addEventListener("click", () => { if (maqPdfDoc && maqPdfPage > 1) { maqPdfPage--; renderMaqPreviewPage(); } });
@@ -1083,20 +1685,53 @@
 
   function renderBookStructure(items) {
     const el = $("book-structure-list");
+    const chCount = (items || []).filter((i) => i.tipo === "capitulo").length;
+    if ($("maq-cnt-chapters")) $("maq-cnt-chapters").textContent = String(chCount);
     if (!items || !items.length) {
-      el.innerHTML = `<div class="mono-meta" style="padding:8px">Importa tu manuscrito para ver el índice del libro.</div>`;
+      el.innerHTML = `<div class="mono-meta" style="padding:12px">Importa tu manuscrito para ver el índice del libro.</div>`;
       return;
     }
-    el.innerHTML = items.map((it) => {
+    el.innerHTML = items.map((it, idx) => {
       const cls = it.tipo === "subtitulo" ? "sub" : (it.tipo === "imagen" ? "img" : ((it.tipo === "preliminar" || it.tipo === "final") ? "meta" : ""));
       const action = (it.tipo === "capitulo" || it.tipo === "subtitulo") && it.linea
-        ? `<button type="button" class="link-btn mono-label accent btn-struct-ins" data-linea="${it.linea}">+ Imagen</button>`
+        ? `<button type="button" class="link-btn mono-label accent btn-struct-ins" data-linea="${it.linea}" title="Insertar imagen en este capítulo">+ Imagen</button>`
         : "";
-      return `<div class="struct-row ${cls}"><span>${escapeHtml(it.titulo)}</span>${action}</div>`;
+      return `<div class="struct-row ${cls}" data-idx="${idx}" data-linea="${it.linea || ""}" data-titulo="${escapeHtml(it.titulo)}"><span class="struct-row-title">${escapeHtml(it.titulo)}</span>${action}</div>`;
     }).join("");
 
+    el.querySelectorAll(".struct-row").forEach((row) => {
+      row.addEventListener("click", async (e) => {
+        if (e.target.closest(".btn-struct-ins")) return;
+        const titulo = row.dataset.titulo || "";
+        const linea = parseInt(row.dataset.linea, 10) || 0;
+        el.querySelectorAll(".struct-row").forEach((r) => r.classList.toggle("active", r === row));
+
+        if (maqViewMode === "code" && linea > 0) {
+          const ta = $("main-typ-editor");
+          const lines = ta.value.split("\n");
+          let pos = 0;
+          for (let i = 0; i < Math.min(linea - 1, lines.length); i++) pos += lines[i].length + 1;
+          ta.focus();
+          ta.setSelectionRange(pos, pos + (lines[linea - 1]?.length || 0));
+          ta.scrollTop = Math.max(0, (linea - 4) * 20);
+          return;
+        }
+        if (maqPdfDoc && titulo) {
+          const foundPage = await findPageForChapterTitle(titulo);
+          if (foundPage) {
+            maqPdfPage = foundPage;
+            setMaqViewMode("preview");
+            await renderMaqPreviewPage();
+          } else {
+            showToast(`No se encontró "${titulo}" en el PDF actual. Pulsa «Generar PDF y EPUB» si acabas de editar.`, true);
+          }
+        }
+      });
+    });
+
     el.querySelectorAll(".btn-struct-ins").forEach((b) => {
-      b.addEventListener("click", async () => {
+      b.addEventListener("click", async (e) => {
+        e.stopPropagation();
         await openInsertImageModal("galeradas");
         insModal.posicion = "tras_seccion";
         $("ins-pos-grid").querySelectorAll(".preset-card").forEach((c) => c.classList.toggle("selected", c.dataset.pos === "tras_seccion"));
@@ -1108,6 +1743,7 @@
 
   async function loadMaquetacion() {
     const data = await api(`/api/libros/${state.slug}/imagenes`);
+    if ($("maq-cnt-imgs")) $("maq-cnt-imgs").textContent = String((data.imagenes || []).length);
     renderImgGallery(data.imagenes);
     renderBookStructure(data.estructura || []);
     $("main-typ-editor").value = data.main_typ || "";
@@ -1116,6 +1752,7 @@
     setMaqViewMode(maqViewMode);
 
     const book = state.books.find((b) => b.slug === state.slug);
+    maqPdfTextCache = new Map();
     if (book && book.tiene_pdf && window.pdfjsLib) {
       try {
         window.pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
@@ -1124,8 +1761,10 @@
         $("mprev-empty").classList.add("hidden");
         $("mprev-canvas").classList.remove("hidden");
         await renderMaqPreviewPage();
+        if (maqViewMode === "thumbs") await renderMaqThumbnails();
       } catch {
         maqPdfDoc = null;
+        $("mprev-empty").classList.add("hidden");
         $("mprev-empty").classList.remove("hidden");
         $("mprev-canvas").classList.add("hidden");
       }
@@ -1137,19 +1776,26 @@
     }
   }
 
-  $("btn-sync-from-md").addEventListener("click", async () => {
+  async function syncFromManuscript() {
     if (!state.slug) return;
-    if (!confirm("Se regenerará main.typ con el texto actual de manuscrito.md y tu ficha técnica. Se guardará una copia de seguridad en main.typ.bak. ¿Continuar?")) return;
+    const ok = await askConfirm(
+      "Sincronizar desde manuscrito",
+      "Se regenerará main.typ con el texto actual de manuscrito.md y tu diseño (se guarda copia en main.typ.bak) y se actualizará el PDF.",
+      "Sincronizar y actualizar"
+    );
+    if (!ok) return;
     try {
       const res = await api(`/api/libros/${state.slug}/regenerar-typ`, { method: "POST" });
       $("main-typ-editor").value = res.main_typ || "";
       $("btn-save-typ").disabled = true;
       $("typ-stale-banner").classList.add("hidden");
-      showToast("main.typ sincronizado desde manuscrito.md (backup en main.typ.bak)");
+      await handleCompile();
     } catch (err) {
       showToast(err.message, true);
     }
-  });
+  }
+  $("btn-sync-from-md").addEventListener("click", syncFromManuscript);
+  $("btn-sync-from-md-top").addEventListener("click", syncFromManuscript);
 
   $("quick-typ-bar").addEventListener("click", (e) => {
     const btn = e.target.closest("button[data-ins]");
@@ -1460,16 +2106,18 @@
   });
 
   $("btn-save-typ").addEventListener("click", async () => {
+    const btn = $("btn-save-typ");
+    btn.disabled = true;
     try {
       await api(`/api/libros/${state.slug}/main-typ`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ contenido: $("main-typ-editor").value }),
       });
-      $("btn-save-typ").disabled = true;
-      showToast("Guardado 04_maquetacion/main.typ");
+      await handleCompile();
     } catch (err) {
       showToast(err.message, true);
+      btn.disabled = false;
     }
   });
 
@@ -1634,7 +2282,7 @@
       $("wrap-right").classList.add("hidden");
       await renderPdfPage(state.pdfPage, $("canvas-left"));
       $("page-jump-input").value = state.pdfPage;
-      $("page-indicator").textContent = `/ ${total}`;
+      $("page-indicator").textContent = `de ${total}`;
       $("note-page").placeholder = `Pág. ${state.pdfPage}`;
     } else {
       const left = state.pdfPage % 2 === 0 ? state.pdfPage : state.pdfPage - 1;
@@ -1645,10 +2293,10 @@
       if (right) {
         $("wrap-right").classList.remove("hidden");
         await renderPdfPage(right, $("canvas-right"));
-        $("page-indicator").textContent = `–${right} / ${total}`;
+        $("page-indicator").textContent = `y ${right} de ${total}`;
       } else {
         $("wrap-right").classList.add("hidden");
-        $("page-indicator").textContent = `/ ${total}`;
+        $("page-indicator").textContent = `de ${total}`;
       }
     }
   }
@@ -1744,25 +2392,23 @@
         setNotesDirty(true);
         renderNotes();
       });
-      el.querySelector(".note-del").addEventListener("click", () => {
-        state.pendingDeleteIdx = idx;
-        $("modal-confirm").classList.remove("hidden");
+      el.querySelector(".note-del").addEventListener("click", async () => {
+        const ok = await askConfirm("¿Eliminar esta nota?", "Esta acción no se puede deshacer.", "Eliminar");
+        if (!ok) return;
+        state.notas.splice(idx, 1);
+        setNotesDirty(true);
+        renderNotes();
       });
     });
   }
 
   $("btn-confirm-cancel").addEventListener("click", () => {
-    state.pendingDeleteIdx = null;
     $("modal-confirm").classList.add("hidden");
+    if (confirmResolver) { const r = confirmResolver; confirmResolver = null; r(false); }
   });
   $("btn-confirm-ok").addEventListener("click", () => {
-    if (state.pendingDeleteIdx !== null) {
-      state.notas.splice(state.pendingDeleteIdx, 1);
-      state.pendingDeleteIdx = null;
-      setNotesDirty(true);
-      renderNotes();
-    }
     $("modal-confirm").classList.add("hidden");
+    if (confirmResolver) { const r = confirmResolver; confirmResolver = null; r(true); }
   });
 
   $("btn-save-notes").addEventListener("click", async () => {
@@ -1829,9 +2475,15 @@
   });
   $("btn-refresh-history").addEventListener("click", loadHistorial);
 
-  // New book modal
+  // New book modal (con subida opcional de manuscrito o Google Docs)
+  let pendingNewBookFile = null;
   function openNewBookModal() {
+    $("book-dropdown-menu").classList.add("hidden");
     $("new-book-title").value = "";
+    $("new-book-gdocs").value = "";
+    $("new-book-file").value = "";
+    pendingNewBookFile = null;
+    $("new-book-file-label").textContent = "Elegir o arrastrar archivo (.docx, .odt, .rtf, .md, .epub)";
     $("modal-new-book").classList.remove("hidden");
     $("new-book-title").focus();
   }
@@ -1839,8 +2491,34 @@
   $("btn-empty-create").addEventListener("click", openNewBookModal);
   $("btn-cancel-new").addEventListener("click", () => $("modal-new-book").classList.add("hidden"));
 
+  $("new-book-file").addEventListener("change", (e) => {
+    const f = e.target.files[0];
+    if (f) {
+      pendingNewBookFile = f;
+      $("new-book-file-label").textContent = `Listo para importar: ${f.name}`;
+    }
+  });
+  const newDrop = $("new-book-drop");
+  if (newDrop) {
+    newDrop.addEventListener("dragover", (e) => { e.preventDefault(); newDrop.classList.add("dragover"); });
+    newDrop.addEventListener("dragleave", () => newDrop.classList.remove("dragover"));
+    newDrop.addEventListener("drop", (e) => {
+      e.preventDefault();
+      newDrop.classList.remove("dragover");
+      const f = e.dataTransfer.files[0];
+      if (f) {
+        pendingNewBookFile = f;
+        $("new-book-file-label").textContent = `Listo para importar: ${f.name}`;
+      }
+    });
+  }
+
   $("form-new-book").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const btn = $("btn-submit-new-book");
+    const prev = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Creando...";
     try {
       const created = await api("/api/libros", {
         method: "POST",
@@ -1850,13 +2528,34 @@
           slug: null,
         }),
       });
+      const gdocsUrl = $("new-book-gdocs").value.trim();
+      if (pendingNewBookFile) {
+        btn.textContent = "Importando manuscrito...";
+        const buf = await pendingNewBookFile.arrayBuffer();
+        await api(`/api/libros/${created.slug}/subir-docx?filename=${encodeURIComponent(pendingNewBookFile.name)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: buf,
+        });
+        await api(`/api/libros/${created.slug}/importar`, { method: "POST" });
+      } else if (gdocsUrl) {
+        btn.textContent = "Trayendo de Google Docs...";
+        await api(`/api/libros/${created.slug}/importar-gdocs`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: gdocsUrl }),
+        });
+      }
       $("modal-new-book").classList.add("hidden");
-      showToast(`Libro creado: ${created.slug}`);
+      showToast(pendingNewBookFile || gdocsUrl ? `Libro creado y manuscrito importado` : `Libro creado: ${created.slug}`);
       state.phase = "ficha";
       document.querySelectorAll(".phase-item").forEach((b) => b.classList.toggle("active", b.dataset.phase === "ficha"));
       await loadBooks(created.slug);
     } catch (err) {
       showToast(err.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = prev;
     }
   });
 
@@ -1864,9 +2563,18 @@
     return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
-  // ---- Ajustes IA ----
-  state.aiConfig = { provider: "gemini", gemini_model: "gemini-3.5-flash-lite", claude_model: "claude-3-5-sonnet-latest", has_gemini_key: false, has_claude_key: false };
+  // ---- Ajustes IA + Tema visual ----
+  state.aiConfig = { provider: "gemini", gemini_model: "gemini-3.5-flash-lite", claude_model: "claude-3-5-sonnet-latest", has_gemini_key: false, has_claude_key: false, ui_theme: "suizo" };
   const AI_LABELS = { gemini: "Gemini API", claude: "Claude API" };
+
+  function applyUiTheme(theme) {
+    const valid = ["suizo", "clasico", "nocturno"].includes(theme) ? theme : "suizo";
+    document.documentElement.setAttribute("data-theme", valid);
+    const grid = $("ui-theme-grid");
+    if (grid) {
+      grid.querySelectorAll(".preset-card").forEach((b) => b.classList.toggle("selected", b.dataset.uiTheme === valid));
+    }
+  }
 
   function hasActiveAiKey() {
     if (!state.aiConfig) return false;
@@ -1889,6 +2597,7 @@
     try {
       const { config } = await api("/api/config");
       state.aiConfig = config;
+      applyUiTheme(config.ui_theme || "suizo");
       updateAiBadge();
     } catch {}
   }
@@ -1913,7 +2622,21 @@
     if (selectedVal && list.includes(selectedVal)) sel.value = selectedVal;
   }
 
-  $("btn-open-ai").addEventListener("click", async () => {
+  function switchSettingsTab(tab) {
+    $("settings-nav").querySelectorAll(".settings-nav-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.stab === tab);
+    });
+    ["apariencia", "ia", "archivos", "sistema"].forEach((t) => {
+      const p = $(`stab-${t}`);
+      if (p) p.classList.toggle("hidden", t !== tab);
+    });
+  }
+  $("settings-nav").addEventListener("click", (e) => {
+    const btn = e.target.closest(".settings-nav-btn");
+    if (btn) switchSettingsTab(btn.dataset.stab);
+  });
+
+  async function populateAiSettingsFields() {
     await loadAiConfig();
     syncAiModalFields(state.aiConfig.provider);
     setGeminiSelectOptions([state.aiConfig.gemini_model || "gemini-3.5-flash-lite"], state.aiConfig.gemini_model || "gemini-3.5-flash-lite");
@@ -1923,15 +2646,19 @@
     $("ai-claude-key").value = "";
     $("ai-claude-key").placeholder = state.aiConfig.has_claude_key ? "•••••••• (guardada)" : "sk-ant-...";
     $("ai-test-result").textContent = "";
-    $("modal-ai").classList.remove("hidden");
-  });
+  }
+
+  async function openSettingsModal(tab = "apariencia") {
+    switchSettingsTab(tab);
+    $("modal-files").classList.remove("hidden");
+    await populateAiSettingsFields();
+    if (typeof loadFilesModalData === "function") await loadFilesModalData();
+  }
 
   $("ai-provider-grid").addEventListener("click", (e) => {
     const btn = e.target.closest(".preset-card");
     if (btn) syncAiModalFields(btn.dataset.provider);
   });
-
-  $("btn-ai-cancel").addEventListener("click", () => $("modal-ai").classList.add("hidden"));
 
   $("btn-ai-save").addEventListener("click", async () => {
     const provider = $("ai-provider-grid").querySelector(".preset-card.selected")?.dataset.provider || "gemini";
@@ -2035,20 +2762,20 @@
     });
   }
 
-  $("btn-open-files").addEventListener("click", async () => {
-    toggleRail(false);
-    $("files-update-status").textContent = "";
+  async function loadFilesModalData() {
+    $("files-update-status").textContent = "Comprueba si hay una versión más reciente de Maquetia.";
     try {
       const q = state.slug ? `?slug=${encodeURIComponent(state.slug)}` : "";
       const info = await api(`/api/rutas${q}`);
       const gen = $("files-general-list");
       gen.innerHTML = [
         renderPathRow("Biblioteca de libros", `Versión v${info.version} (${info.modo}) · Carpeta principal de tus libros`, info.libros_dir),
-        renderPathRow("Configuración de IA y app", `Modo actual: ${AI_LABELS[state.aiConfig.provider] || "Copiar prompt"}`, info.config_path, info.data_dir),
+        renderPathRow("Configuración de IA y app", `Proveedor: ${AI_LABELS[state.aiConfig.provider] || "Sin configurar"}`, info.config_path, info.data_dir),
         renderPathRow("Registro técnico (log)", "Útil si necesitas diagnosticar algún error", info.log_path, info.data_dir),
       ].join("");
       wirePathButtons(gen);
       $("custom-data-dir-input").value = info.data_dir || "";
+      applyUiTheme(state.aiConfig?.ui_theme || "suizo");
 
       const bookSec = $("files-book-section");
       if (info.libro) {
@@ -2067,8 +2794,12 @@
     } catch (err) {
       showToast(err.message, true);
     }
-  });
+  }
 
+  $("btn-open-files").addEventListener("click", () => {
+    toggleRail(false);
+    openSettingsModal("apariencia");
+  });
   $("btn-files-close").addEventListener("click", () => $("modal-files").classList.add("hidden"));
 
   $("btn-pick-data-dir").addEventListener("click", async () => {
@@ -2192,6 +2923,152 @@
     } catch {}
   }
 
+  // ---- Selector de tema visual en Ajustes ----
+  $("ui-theme-grid").addEventListener("click", async (e) => {
+    const btn = e.target.closest(".preset-card");
+    if (!btn) return;
+    const theme = btn.dataset.uiTheme;
+    applyUiTheme(theme);
+    try {
+      const { config } = await api("/api/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ui_theme: theme }),
+      });
+      state.aiConfig = config;
+      showToast(`Estilo cambiado a ${btn.querySelector("strong").textContent}`);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  // ---- Modal + Bloque (Bocadillo, Post-it, Carta, Recorte, Cita) ----
+  let blkType = "bocadillo";
+  let blkLado = "izq";
+
+  function syncBlockModalFields() {
+    $("blk-type-grid").querySelectorAll(".preset-card").forEach((b) => b.classList.toggle("selected", b.dataset.btype === blkType));
+    $("blk-lado-wrap").classList.toggle("hidden", blkType !== "bocadillo");
+    $("blk-meta2-wrap").classList.toggle("hidden", blkType === "postit" || blkType === "cita");
+    const labels = {
+      bocadillo: ["Emisor (nombre)", "Ej. Clara", "Hora", "Ej. 21:14"],
+      postit: ["Título del post-it (opcional)", "Ej. NO OLVIDAR", "", ""],
+      carta: ["Fecha (opcional)", "Ej. 12 de octubre", "Firma (opcional)", "Ej. Tu padre"],
+      recorte: ["Cabecera / Titular", "Ej. LA GACETA", "Fuente / Año", "Ej. 1894"],
+      cita: ["Autor (opcional)", "Ej. Anónimo", "", ""],
+    };
+    const [l1, p1, l2, p2] = labels[blkType] || labels.bocadillo;
+    $("blk-meta1-lbl").textContent = l1;
+    $("blk-meta1").placeholder = p1;
+    $("blk-meta2-lbl").textContent = l2;
+    $("blk-meta2").placeholder = p2;
+  }
+
+  async function openBlockModal() {
+    if (!state.slug) return;
+    $("blk-meta1").value = "";
+    $("blk-meta2").value = "";
+    $("blk-body").value = "";
+    syncBlockModalFields();
+    try {
+      const secData = await api(`/api/libros/${state.slug}/secciones`);
+      const secs = secData.secciones || [];
+      $("blk-section-select").innerHTML = secs.length
+        ? secs.map((s) => `<option value="${s.linea}">${s.nivel === 2 ? "↳ " : ""}${escapeHtml(s.titulo)}</option>`).join("") + `<option value="">Al final del libro</option>`
+        : `<option value="">Al final del libro</option>`;
+    } catch {
+      $("blk-section-select").innerHTML = `<option value="">Al final del libro</option>`;
+    }
+    $("modal-insert-block").classList.remove("hidden");
+    $("blk-body").focus();
+  }
+
+  $("btn-open-block-maq").addEventListener("click", openBlockModal);
+  $("btn-open-block-gal").addEventListener("click", openBlockModal);
+  $("btn-blk-cancel").addEventListener("click", () => $("modal-insert-block").classList.add("hidden"));
+
+  $("blk-type-grid").addEventListener("click", (e) => {
+    const btn = e.target.closest(".preset-card");
+    if (!btn) return;
+    blkType = btn.dataset.btype;
+    syncBlockModalFields();
+  });
+  $("blk-lado-group").addEventListener("click", (e) => {
+    const btn = e.target.closest(".seg-btn");
+    if (!btn) return;
+    blkLado = btn.dataset.lado;
+    $("blk-lado-group").querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+  });
+
+  let blkDest = "papel";
+  $("blk-dest-group").addEventListener("click", (e) => {
+    const btn = e.target.closest(".seg-btn");
+    if (!btn) return;
+    blkDest = btn.dataset.dest;
+    $("blk-dest-group").querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+  });
+
+  $("btn-blk-submit").addEventListener("click", async () => {
+    const bodyTxt = $("blk-body").value.trim();
+    if (!bodyTxt) {
+      showToast("Escribe el texto del bloque", true);
+      return;
+    }
+    const m1 = $("blk-meta1").value.trim().replace(/"/g, '\\"');
+    const m2 = $("blk-meta2").value.trim().replace(/"/g, '\\"');
+    const bodyEsc = bodyTxt.replace(/\\/g, "\\\\").replace(/\[/g, "\\[").replace(/\]/g, "\\]");
+    let snippet = "";
+    if (blkType === "bocadillo") {
+      const args = [`lado: "${blkLado}"`];
+      if (m1) args.unshift(`emisor: "${m1}"`);
+      if (m2) args.push(`hora: "${m2}"`);
+      snippet = `#bocadillo(${args.join(", ")})[${bodyEsc}]`;
+    } else if (blkType === "postit") {
+      snippet = m1 ? `#postit(titulo: "${m1}")[${bodyEsc}]` : `#postit[${bodyEsc}]`;
+    } else if (blkType === "carta") {
+      const args = [];
+      if (m1) args.push(`fecha: "${m1}"`);
+      if (m2) args.push(`firma: "${m2}"`);
+      snippet = args.length ? `#carta(${args.join(", ")})[${bodyEsc}]` : `#carta[${bodyEsc}]`;
+    } else if (blkType === "recorte") {
+      const args = [];
+      if (m1) args.push(`titulo: "${m1}"`);
+      if (m2) args.push(`fuente: "${m2}"`);
+      snippet = args.length ? `#recorte(${args.join(", ")})[${bodyEsc}]` : `#recorte[${bodyEsc}]`;
+    } else {
+      snippet = m1 ? `#cita(autor: "${m1}")[${bodyEsc}]` : `#cita[${bodyEsc}]`;
+    }
+
+    const btn = $("btn-blk-submit");
+    btn.disabled = true;
+    btn.textContent = "Insertando...";
+    try {
+      const secVal = $("blk-section-select").value;
+      let epubSnippet = null;
+      if (blkDest === "ambos") {
+        const metaTxt = [m1, m2].filter(Boolean).join(" · ");
+        const metaHtml = metaTxt ? `<p class="kindle-meta">${escapeHtml(metaTxt)}</p>` : "";
+        epubSnippet = `<div class="kindle-box">${metaHtml}<p>${escapeHtml(bodyTxt).replace(/\n+/g, "</p><p>")}</p></div>`;
+      }
+      if (isTauri()) {
+        await tauriInvoke("insert_block_cmd", {
+          slug: state.slug,
+          snippet,
+          lineaSeccion: secVal ? Number(secVal) : null,
+          epubSnippet,
+        });
+      }
+      $("modal-insert-block").classList.add("hidden");
+      showToast(blkDest === "ambos" ? "Bloque insertado en Papel y Digital (Kindle) ✓" : "Bloque insertado (Solo papel) y PDF actualizado ✓");
+      await loadBooks(state.slug);
+    } catch (err) {
+      showToast(String(err.message || err), true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Insertar y actualizar PDF";
+    }
+  });
+
   // ---- Asistente IA de Maquetación (Chat lateral) ----
   function appendChatMsg(role, text) {
     const box = $("chat-messages");
@@ -2203,12 +3080,14 @@
   }
 
   function openChatDrawer() {
-    if (!state.slug) return;
+    if (!state.slug) {
+      showToast("Crea o selecciona un libro primero para usar el Asistente IA", true);
+      return;
+    }
     $("chat-drawer").classList.remove("hidden");
     $("chat-input").focus();
   }
-  $("btn-open-chat-maq").addEventListener("click", openChatDrawer);
-  $("btn-open-chat-gal").addEventListener("click", openChatDrawer);
+  $("btn-open-chat-top").addEventListener("click", openChatDrawer);
   $("btn-chat-close").addEventListener("click", () => $("chat-drawer").classList.add("hidden"));
 
   $("chat-chips").addEventListener("click", (e) => {

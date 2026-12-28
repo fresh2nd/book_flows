@@ -1,13 +1,10 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-theme="suizo">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Maquetia — Tu taller de libros</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -24,63 +21,78 @@
   <div id="rail-backdrop" class="rail-backdrop hidden"></div>
 
   <div class="app-shell">
-    <!-- Rail izquierdo (240px) -->
-    <aside id="left-rail" class="left-rail">
-      <div class="rail-top">
-        <div class="brand-block">
-          <div class="mono-label">Tu taller de libros</div>
-          <div class="brand-title">Maquetia</div>
+    <!-- Barra superior horizontal (Layout Galería Suiza) -->
+    <header id="left-rail" class="top-bar">
+      <div class="top-bar-left">
+        <div class="brand-inline">
+          <span class="brand-title">Maquetia</span>
+          <span class="brand-sub mono-meta">Tu taller de libros</span>
         </div>
 
-        <div class="edition-box">
-          <div class="edition-head">
-            <span class="mono-label accent">Edición activa</span>
-            <button id="btn-new-book" class="link-btn mono-label" title="Crear nuevo libro">+ Nuevo</button>
+        <div class="book-dropdown" id="book-dropdown">
+          <select id="book-select" class="sr-only" aria-label="Seleccionar libro"></select>
+          <button type="button" id="book-dropdown-btn" class="book-pill" aria-haspopup="listbox" aria-expanded="false">
+            <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+            <span id="book-dropdown-label" class="book-pill-title">Selecciona un libro</span>
+            <span id="edition-meta" class="mono-meta book-pill-meta">—</span>
+            <svg class="ui-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div id="book-dropdown-menu" class="dropdown-menu hidden" role="listbox">
+            <div id="book-dropdown-list" class="dropdown-list"></div>
+            <div class="dropdown-footer">
+              <button type="button" id="btn-new-book" class="dropdown-action" title="Crear nuevo libro (Ctrl+N)">
+                <svg class="ui-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+                <span>Crear nuevo libro</span>
+              </button>
+            </div>
           </div>
-          <select id="book-select" class="edition-select" aria-label="Seleccionar libro"></select>
-          <div id="edition-meta" class="mono-meta">—</div>
         </div>
-
-        <nav class="phase-nav" aria-label="Flujo de producción">
-          <div class="mono-label nav-heading">Flujo de producción</div>
-          <button class="phase-item active" data-phase="ficha">
-            <span class="phase-code">00</span>
-            <span class="phase-name">Ficha técnica</span>
-            <span class="phase-check" id="chk-ficha"></span>
-          </button>
-          <button class="phase-item" data-phase="ingesta">
-            <span class="phase-code">01</span>
-            <span class="phase-name">Manuscrito</span>
-            <span class="phase-check" id="chk-ingesta"></span>
-          </button>
-          <button class="phase-item" data-phase="revision">
-            <span class="phase-code">02</span>
-            <span class="phase-name">Revisión editorial</span>
-            <span class="phase-check" id="chk-revision" title="0 de 4 revisiones generadas"></span>
-          </button>
-          <button class="phase-item" data-phase="maquetacion">
-            <span class="phase-code">03</span>
-            <span class="phase-name">Maquetación</span>
-            <span class="phase-check" id="chk-maquetacion"></span>
-          </button>
-          <button class="phase-item" data-phase="galeradas">
-            <span class="phase-code">04</span>
-            <span class="phase-name">Galeradas PDF/EPUB</span>
-            <span class="phase-check" id="chk-galeradas"></span>
-          </button>
-        </nav>
       </div>
 
-      <div class="rail-bottom">
-        <div class="preset-head" style="margin-bottom:0">
-          <div id="tools-status" class="tools-status mono-meta"></div>
-          <button type="button" id="btn-quit-app" class="link-btn mono-label" title="Cerrar Maquetia">Salir</button>
-        </div>
-        <button id="btn-update-app" class="btn btn-vermilion btn-full btn-sm hidden"></button>
-        <button id="btn-open-files" class="btn btn-outline btn-full btn-sm">Archivos y ajustes</button>
-        <button id="btn-open-ai" class="btn btn-outline btn-full btn-sm">Ajustes IA · <span id="ai-mode-badge">Sin configurar</span></button>
+      <nav class="phase-nav" aria-label="Flujo de producción">
+        <button class="phase-item active" data-phase="ficha">
+          <span class="phase-code">00</span>
+          <span class="phase-name">Diseño</span>
+          <span class="phase-check" id="chk-ficha"></span>
+        </button>
+        <button class="phase-item" data-phase="ingesta">
+          <span class="phase-code">01</span>
+          <span class="phase-name">Manuscrito</span>
+          <span class="phase-check" id="chk-ingesta"></span>
+        </button>
+        <button class="phase-item" data-phase="revision">
+          <span class="phase-code">02</span>
+          <span class="phase-name">Revisión</span>
+          <span class="phase-check" id="chk-revision" title="0 de 4 revisiones generadas"></span>
+        </button>
+        <button class="phase-item" data-phase="maquetacion">
+          <span class="phase-code">03</span>
+          <span class="phase-name">Maquetación</span>
+          <span class="phase-check" id="chk-maquetacion"></span>
+        </button>
+        <button class="phase-item" data-phase="galeradas">
+          <span class="phase-code">04</span>
+          <span class="phase-name">Galeradas</span>
+          <span class="phase-check" id="chk-galeradas"></span>
+        </button>
+      </nav>
+
+      <div class="top-bar-right">
+        <span id="tools-status" class="tools-status mono-meta"></span>
+        <button id="btn-update-app" class="btn btn-vermilion btn-sm hidden"></button>
+        <button id="btn-open-chat-top" class="btn btn-ink btn-sm" title="Abrir Asistente editorial IA (diseño, bocadillos, post-its, ilustraciones)">
+          <svg class="ui-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+          <span>Asistente IA</span>
+        </button>
+        <button id="btn-open-files" class="btn btn-outline btn-sm" title="Apariencia, IA, archivos y actualizaciones">
+          <svg class="ui-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Ajustes</span>
+        </button>
+        <button type="button" id="btn-quit-app" class="btn btn-outline btn-sm btn-icon-only" title="Cerrar Maquetia" aria-label="Salir">
+          <svg class="ui-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+        </button>
       </div>
-    </aside>
+    </header>
 
     <!-- Área principal -->
     <main class="main-stage">
@@ -94,88 +106,301 @@
         </div>
       </section>
 
-      <!-- FASE 00: Ficha técnica -->
+      <!-- FASE 00: Diseño (Alternativa B — Tarjeta de Libro + 4 Temas + 3 Acordeones + Preview vivo) -->
       <section id="view-ficha" class="phase-view hidden">
         <header class="stage-header">
           <div class="header-title-group">
-            <span class="mono-label accent">00 Ficha técnica</span>
+            <span class="mono-label accent">00 Diseño y ficha</span>
             <h1 id="ficha-heading" class="display-lg">Título de la Novela</h1>
           </div>
-          <button id="btn-save-ficha" class="btn btn-ink">Guardar ficha</button>
+          <button id="btn-save-ficha" class="btn btn-vermilion">Guardar diseño</button>
         </header>
 
-        <div class="split-grid">
-          <div class="split-col col-meta">
-            <div class="mono-label section-kicker">Metadatos editoriales</div>
-
-            <div class="field">
-              <label for="f-titulo">Título</label>
-              <input id="f-titulo" type="text" placeholder="Título de la novela" />
-            </div>
-            <div class="field">
-              <label for="f-subtitulo">Subtítulo</label>
-              <input id="f-subtitulo" type="text" placeholder="Opcional" />
-            </div>
-            <div class="field">
-              <label for="f-autor">Autor</label>
-              <input id="f-autor" type="text" value="Sandra Rein" />
-            </div>
-            <div class="field-row">
-              <div class="field">
-                <label for="f-idioma">Idioma</label>
-                <select id="f-idioma">
-                  <option value="es">Español (ES)</option>
-                  <option value="en">Inglés (EN)</option>
-                  <option value="ca">Catalán (CA)</option>
-                  <option value="gl">Gallego (GL)</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="f-editorial">Editorial / Sello</label>
-                <input id="f-editorial" type="text" placeholder="Autopublicación" />
-              </div>
-            </div>
-            <div class="field-row">
-              <div class="field">
-                <label for="f-isbn-papel">ISBN Papel</label>
-                <input id="f-isbn-papel" type="text" placeholder="978-84-..." />
-              </div>
-              <div class="field">
-                <label for="f-isbn-ebook">ISBN eBook</label>
-                <input id="f-isbn-ebook" type="text" placeholder="978-84-..." />
-              </div>
-            </div>
-            <div class="field-row">
-              <div class="field">
-                <label for="f-fecha">Año</label>
-                <input id="f-fecha" type="text" placeholder="2026" />
-              </div>
-              <div class="field">
-                <label for="f-paginas">Páginas estimadas</label>
-                <input id="f-paginas" type="number" min="20" max="1500" placeholder="280" />
-              </div>
-            </div>
-
-            <div class="info-box" style="margin-top:12px">
-              <div class="preset-head" style="margin-bottom:6px">
-                <span class="mono-label">Portada para EPUB (opcional)</span>
-                <label for="f-portada-input" class="link-btn mono-label accent" style="cursor:pointer">Subir portada</label>
+        <div class="design-grid">
+          <!-- Columna izquierda: Identidad + 4 Temas + 3 Acordeones plegados -->
+          <div class="design-controls">
+            <!-- Tarjeta de identidad del libro -->
+            <div class="book-id-card">
+              <label for="f-portada-input" class="cover-slot" title="Haz clic para subir o cambiar la portada EPUB">
                 <input id="f-portada-input" type="file" accept=".png,.jpg,.jpeg,.webp" class="sr-only" />
-              </div>
-              <div id="f-portada-preview" class="img-preview-mini hidden" style="margin-bottom:0">
-                <img id="f-portada-img" src="" alt="Portada EPUB" />
-                <div>
-                  <strong id="f-portada-name">—</strong>
-                  <div class="mono-meta">Se incrusta automáticamente al compilar el EPUB.</div>
+                <div id="f-portada-preview" class="cover-slot-img hidden">
+                  <img id="f-portada-img" src="" alt="Portada EPUB" />
+                </div>
+                <div id="f-portada-empty" class="cover-slot-empty">
+                  <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                  <span>Portada EPUB</span>
+                </div>
+                <span id="f-portada-name" class="sr-only"></span>
+              </label>
+
+              <div class="book-id-fields">
+                <div class="field" style="margin-bottom:10px">
+                  <label for="f-titulo">Título</label>
+                  <input id="f-titulo" type="text" placeholder="Título de la novela" />
+                </div>
+                <div class="field" style="margin-bottom:10px">
+                  <label for="f-subtitulo">Subtítulo (opcional)</label>
+                  <input id="f-subtitulo" type="text" placeholder="Opcional" />
+                </div>
+                <div class="field-row" style="gap:10px">
+                  <div class="field" style="margin-bottom:0">
+                    <label for="f-autor">Autora / Autor</label>
+                    <input id="f-autor" type="text" value="Sandra Rein" />
+                  </div>
+                  <div class="field" style="margin-bottom:0">
+                    <label for="f-idioma">Idioma</label>
+                    <select id="f-idioma">
+                      <option value="es">Español (ES)</option>
+                      <option value="en">Inglés (EN)</option>
+                      <option value="ca">Catalán (CA)</option>
+                      <option value="gl">Gallego (GL)</option>
+                    </select>
+                  </div>
                 </div>
               </div>
-              <div id="f-portada-empty" class="body-muted" style="font-size:12px;margin:0">Ninguna portada subida todavía (recomendado JPG/PNG vertical, ej. 1600×2560 px).</div>
             </div>
 
-            <details class="guide-details" style="margin-top:14px">
-              <summary class="mono-label">Páginas preliminares y finales (opcional)</summary>
-              <div style="margin-top:12px">
-                <label class="checkbox-row" style="margin-bottom:14px">
+            <!-- Temas editoriales en 1 clic -->
+            <div class="design-card">
+              <div class="preset-head" style="margin-bottom:10px">
+                <span class="mono-label accent">Temas editoriales en 1 clic</span>
+                <span class="mono-meta">Romántica, sagas y clásicos</span>
+              </div>
+              <div class="preset-grid cols-2" id="preset-tema">
+                <button type="button" class="preset-card" data-tema="romantica">
+                  <strong>Romántica Contemporánea</strong><span>Cursiva elegante · ~ ♥ ~ · Limpio</span>
+                </button>
+                <button type="button" class="preset-card" data-tema="doble_pov">
+                  <strong>Romántica Doble POV</strong><span>Alineado izq. · • • • · Capitular</span>
+                </button>
+                <button type="button" class="preset-card" data-tema="romantasy">
+                  <strong>Saga / Romantasy</strong><span>✧ ─── ✦ ─── ✧ · ✦ · ✦ · Capitular</span>
+                </button>
+                <button type="button" class="preset-card" data-tema="intimo">
+                  <strong>Íntimo / Epistolar</strong><span>Florón ❧ · Aireado · Sin cabecera</span>
+                </button>
+                <button type="button" class="preset-card" data-tema="clasica">
+                  <strong>Novela Clásica</strong><span>EB Garamond · * * * · Cabecera clásica</span>
+                </button>
+                <button type="button" class="preset-card" data-tema="fantasia">
+                  <strong>Fantasía / Histórica</strong><span>Ornamental · — ❖ — · Apertura ✦</span>
+                </button>
+                <button type="button" class="preset-card" data-tema="contemporanea">
+                  <strong>Contemporánea</strong><span>Minimalista · Línea · Limpio</span>
+                </button>
+                <button type="button" class="preset-card" data-tema="thriller">
+                  <strong>Thriller / Ágil</strong><span>Minimalista · ✦ · Sin sangría</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Acordeón 1: Formato y márgenes KDP -->
+            <details class="design-accordion">
+              <summary class="accordion-head">
+                <div>
+                  <div class="accordion-title">Formato, sangrado y márgenes KDP</div>
+                  <div id="acc-fmt-summary" class="mono-meta">15,2 × 22,9 cm · Sangrado 3,2 mm · Márgenes estándar</div>
+                </div>
+                <svg class="ui-ico-sm acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+              </summary>
+              <div class="accordion-body">
+                <div class="preset-group" style="margin-bottom:16px">
+                  <div class="preset-head"><span class="mono-label">Tamaño de corte (KDP / Imprenta)</span></div>
+                  <div class="preset-grid cols-2" id="preset-formato">
+                    <button type="button" class="preset-card" data-formato="5.5x8.5in" data-ancho="5.5in" data-alto="8.5in">
+                      <strong>Amazon KDP</strong><span>14 × 21,6 cm (5.5 × 8.5 in)</span>
+                    </button>
+                    <button type="button" class="preset-card" data-formato="6x9in" data-ancho="6in" data-alto="9in">
+                      <strong>Amazon KDP</strong><span>15,2 × 22,9 cm (6 × 9 in)</span>
+                    </button>
+                    <button type="button" class="preset-card" data-formato="15x23cm" data-ancho="15cm" data-alto="23cm">
+                      <strong>Imprenta local</strong><span>15 × 23 cm (5.9 × 9.1 in)</span>
+                    </button>
+                    <button type="button" class="preset-card" data-formato="14x21cm" data-ancho="14cm" data-alto="21cm">
+                      <strong>Imprenta local</strong><span>14 × 21 cm (5.5 × 8.3 in)</span>
+                    </button>
+                    <button type="button" class="preset-card" data-formato="manual">
+                      <strong>Manual</strong><span>Personalizado (cm o in)</span>
+                    </button>
+                  </div>
+                  <div id="manual-formato" class="manual-row hidden">
+                    <input id="f-ancho" type="text" placeholder="Ancho (ej. 15cm o 6in)" />
+                    <input id="f-alto" type="text" placeholder="Alto (ej. 23cm o 9in)" />
+                  </div>
+                </div>
+
+                <div class="preset-group" style="margin-bottom:16px">
+                  <div class="preset-head"><span class="mono-label">Sangrado (imágenes hasta el borde)</span></div>
+                  <div class="preset-grid cols-4" id="preset-sangrado">
+                    <button type="button" class="preset-card" data-val="0mm"><strong>0 mm</strong><span>Solo texto</span></button>
+                    <button type="button" class="preset-card" data-val="3mm"><strong>3 mm</strong><span>Imprenta</span></button>
+                    <button type="button" class="preset-card" data-val="0.125in"><strong>3,2 mm</strong><span>KDP</span></button>
+                    <button type="button" class="preset-card" data-val="manual"><strong>Manual</strong><span>Definir</span></button>
+                  </div>
+                  <div id="manual-sangrado" class="manual-row hidden">
+                    <input id="f-sangrado" type="text" placeholder="Ej. 3mm o 0.125in" />
+                  </div>
+                </div>
+
+                <div class="preset-group" style="margin-bottom:12px">
+                  <div class="preset-head"><span class="mono-label">Márgenes (lomo / exterior / sup. / inf.)</span></div>
+                  <div class="preset-grid cols-2" id="preset-margenes">
+                    <button type="button" class="preset-card" data-m="1.8cm,1.5cm,1.8cm,2.0cm">
+                      <strong>Compactos</strong><span>1.8 / 1.5 / 1.8 / 2.0 cm</span>
+                    </button>
+                    <button type="button" class="preset-card" data-m="2.2cm,1.8cm,2.0cm,2.2cm">
+                      <strong>Estándar editorial</strong><span>2.2 / 1.8 / 2.0 / 2.2 cm</span>
+                    </button>
+                    <button type="button" class="preset-card" data-m="2.5cm,1.9cm,2.2cm,2.4cm">
+                      <strong>Amplios</strong><span>2.5 / 1.9 / 2.2 / 2.4 cm</span>
+                    </button>
+                    <button type="button" class="preset-card" data-m="manual">
+                      <strong>Manual</strong><span>Personalizado</span>
+                    </button>
+                  </div>
+                  <div id="manual-margenes" class="manual-row cols-4 hidden">
+                    <input id="f-m-int" type="text" placeholder="Lomo (2.2cm)" />
+                    <input id="f-m-ext" type="text" placeholder="Ext. (1.8cm)" />
+                    <input id="f-m-sup" type="text" placeholder="Sup. (2.0cm)" />
+                    <input id="f-m-inf" type="text" placeholder="Inf. (2.2cm)" />
+                  </div>
+                  <div id="kdp-gutter-hint" class="gutter-hint hidden">
+                    <span id="kdp-gutter-text" class="mono-meta"></span>
+                    <button type="button" id="btn-apply-gutter" class="link-btn mono-label accent hidden">Aplicar recomendado</button>
+                  </div>
+                </div>
+
+                <div class="field" style="margin-bottom:0">
+                  <label for="f-paginas">Páginas estimadas (para calcular el lomo KDP)</label>
+                  <input id="f-paginas" type="number" min="20" max="1500" placeholder="280" />
+                </div>
+              </div>
+            </details>
+
+            <!-- Acordeón 2: Tipografía y detalles -->
+            <details class="design-accordion">
+              <summary class="accordion-head">
+                <div>
+                  <div class="accordion-title">Tipografía y detalles de capítulo</div>
+                  <div id="acc-typ-summary" class="mono-meta">EB Garamond 11pt · Capítulo clásico · * * *</div>
+                </div>
+                <svg class="ui-ico-sm acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+              </summary>
+              <div class="accordion-body">
+                <div class="preset-group" style="margin-bottom:14px">
+                  <div class="preset-head"><span class="mono-label">Tipografía de cuerpo</span></div>
+                  <div class="preset-grid cols-3" id="preset-fuente">
+                    <button type="button" class="preset-card" data-font="Libertinus Serif" data-size="10.5pt" data-lead="1.35em">
+                      <strong>Libertinus Serif</strong><span>10.5pt · 1.35</span>
+                    </button>
+                    <button type="button" class="preset-card" data-font="EB Garamond" data-size="11pt" data-lead="1.35em">
+                      <strong>EB Garamond</strong><span>11pt · 1.35</span>
+                    </button>
+                    <button type="button" class="preset-card" data-font="manual">
+                      <strong>Manual</strong><span>Otra fuente</span>
+                    </button>
+                  </div>
+                  <div id="manual-fuente" class="manual-row cols-3 hidden">
+                    <input id="f-fuente" type="text" placeholder="Fuente" />
+                    <input id="f-tamano" type="text" placeholder="11pt" />
+                    <input id="f-interlineado" type="text" placeholder="1.35em" />
+                  </div>
+                </div>
+
+                <div class="preset-group" style="margin-bottom:14px">
+                  <div class="preset-head"><span class="mono-label">Estilo de capítulos</span></div>
+                  <div class="preset-grid cols-2" id="preset-capitulo">
+                    <button type="button" class="preset-card" data-cap="romantica">
+                      <strong>Romántica</strong><span>Cursiva + línea fina</span>
+                    </button>
+                    <button type="button" class="preset-card" data-cap="doble_pov">
+                      <strong>Doble POV</strong><span>Izquierda + filete</span>
+                    </button>
+                    <button type="button" class="preset-card" data-cap="romantasy">
+                      <strong>Romantasy</strong><span>✧ ─── ✦ ─── ✧</span>
+                    </button>
+                    <button type="button" class="preset-card" data-cap="intimo">
+                      <strong>Íntimo</strong><span>Florón ❧ + cursiva</span>
+                    </button>
+                    <button type="button" class="preset-card selected" data-cap="clasico">
+                      <strong>Clásico</strong><span>Centrado</span>
+                    </button>
+                    <button type="button" class="preset-card" data-cap="minimalista">
+                      <strong>Minimalista</strong><span>Izquierda + línea</span>
+                    </button>
+                    <button type="button" class="preset-card" data-cap="ornamental">
+                      <strong>Ornamental</strong><span>✦ y filete</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="preset-head" style="margin-top:8px">
+                  <span class="mono-meta">Sangría de primera línea</span>
+                  <div class="seg-group" id="preset-sangria">
+                    <button type="button" class="seg-btn active" data-sangria="1.2em">1.2em</button>
+                    <button type="button" class="seg-btn" data-sangria="1.5em">1.5em</button>
+                    <button type="button" class="seg-btn" data-sangria="0em">Sin sangría</button>
+                  </div>
+                </div>
+                <div class="preset-head" style="margin-top:8px;flex-direction:column;align-items:flex-start;gap:6px">
+                  <span class="mono-meta">Separador de escenas</span>
+                  <div class="seg-group seg-wrap" id="preset-escena">
+                    <button type="button" class="seg-btn" data-sep="~ ♥ ~" title="Corazón">~ ♥ ~</button>
+                    <button type="button" class="seg-btn" data-sep="✦ · ✦" title="Estrellas">✦ · ✦</button>
+                    <button type="button" class="seg-btn" data-sep="— ❧ —" title="Florón">— ❧ —</button>
+                    <button type="button" class="seg-btn" data-sep="• • •" title="Puntos">• • •</button>
+                    <button type="button" class="seg-btn active" data-sep="* * *" title="Asteriscos">* * *</button>
+                    <button type="button" class="seg-btn" data-sep="✦" title="Estrella">✦</button>
+                    <button type="button" class="seg-btn" data-sep="— ❖ —" title="Rombo">— ❖ —</button>
+                    <button type="button" class="seg-btn" data-sep="linea" title="Línea fina">Línea</button>
+                  </div>
+                </div>
+                <div class="preset-head" style="margin-top:8px">
+                  <span class="mono-meta">Cabeceras y numeración</span>
+                  <div class="seg-group" id="preset-cabecera">
+                    <button type="button" class="seg-btn active" data-cab="clasica">Clásica</button>
+                    <button type="button" class="seg-btn" data-cab="minimalista">Minimalista</button>
+                    <button type="button" class="seg-btn" data-cab="ninguna">Sin cabeceras</button>
+                  </div>
+                </div>
+                <label class="checkbox-row" style="margin-top:10px">
+                  <input id="f-capitular" type="checkbox" class="rev-check" />
+                  <span>Añadir ornamento de apertura tras cada título de capítulo</span>
+                </label>
+              </div>
+            </details>
+
+            <!-- Acordeón 3: Preliminares, créditos e ISBN -->
+            <details class="design-accordion">
+              <summary class="accordion-head">
+                <div>
+                  <div class="accordion-title">Preliminares, créditos e ISBN</div>
+                  <div id="acc-meta-summary" class="mono-meta">Créditos automáticos activos</div>
+                </div>
+                <svg class="ui-ico-sm acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+              </summary>
+              <div class="accordion-body">
+                <div class="field-row">
+                  <div class="field">
+                    <label for="f-editorial">Editorial / Sello</label>
+                    <input id="f-editorial" type="text" placeholder="Autopublicación" />
+                  </div>
+                  <div class="field">
+                    <label for="f-fecha">Año</label>
+                    <input id="f-fecha" type="text" placeholder="2026" />
+                  </div>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="f-isbn-papel">ISBN Papel</label>
+                    <input id="f-isbn-papel" type="text" placeholder="978-84-..." />
+                  </div>
+                  <div class="field">
+                    <label for="f-isbn-ebook">ISBN eBook</label>
+                    <input id="f-isbn-ebook" type="text" placeholder="978-84-..." />
+                  </div>
+                </div>
+                <label class="checkbox-row" style="margin-bottom:12px">
                   <input id="f-mostrar-creditos" type="checkbox" class="rev-check" checked />
                   <span>Generar página de créditos / copyright / ISBN automática</span>
                 </label>
@@ -189,292 +414,200 @@
                 </div>
                 <div class="field">
                   <label for="f-agradecimientos">Agradecimientos (final)</label>
-                  <textarea id="f-agradecimientos" class="field-textarea" rows="3" placeholder="Texto opcional al final del libro"></textarea>
+                  <textarea id="f-agradecimientos" class="field-textarea" rows="2" placeholder="Texto opcional al final del libro"></textarea>
                 </div>
-                <div class="field" style="margin-bottom:4px">
+                <div class="field" style="margin-bottom:0">
                   <label for="f-biografia">Biografía (final del libro)</label>
-                  <textarea id="f-biografia" class="field-textarea" rows="3" placeholder="Biografía breve opcional"></textarea>
+                  <textarea id="f-biografia" class="field-textarea" rows="2" placeholder="Biografía breve opcional"></textarea>
                 </div>
               </div>
             </details>
           </div>
 
-          <div class="split-col col-presets">
-            <!-- 0. Temas editoriales en 1 clic -->
-            <div class="preset-group">
-              <div class="preset-head">
-                <span class="mono-label accent">Temas editoriales en 1 clic</span>
-                <span class="mono-meta">Ajuste rápido completo</span>
-              </div>
-              <div class="preset-grid cols-4" id="preset-tema">
-                <button type="button" class="preset-card" data-tema="clasica">
-                  <strong>Novela Clásica</strong><span>EB Garamond · * * *</span>
-                </button>
-                <button type="button" class="preset-card" data-tema="fantasia">
-                  <strong>Fantasía / Histórica</strong><span>Ornamental · — ❖ —</span>
-                </button>
-                <button type="button" class="preset-card" data-tema="contemporanea">
-                  <strong>Contemporánea</strong><span>Minimalista · Línea</span>
-                </button>
-                <button type="button" class="preset-card" data-tema="thriller">
-                  <strong>Thriller / Ágil</strong><span>Limpio · ✦ · Sin sangría</span>
-                </button>
-              </div>
+          <!-- Columna derecha: Vista previa inteligente de página en vivo -->
+          <div class="design-preview-desk">
+            <div class="preview-meta-pill">
+              <span id="sample-label" class="mono-meta">Vista previa en vivo · EB Garamond 11pt</span>
+              <span id="sample-source-badge" class="mono-meta">Texto de demostración</span>
             </div>
-
-            <!-- 1. Tamaño de corte -->
-            <div class="preset-group">
-              <div class="preset-head">
-                <span class="mono-label">1 · Tamaño de corte (KDP / Imprenta)</span>
-                <span class="mono-meta">Formato físico</span>
+            <article id="live-book-page" class="book-page-sheet">
+              <div id="live-page-header" class="book-page-header">La Brújula de Ceniza</div>
+              <div id="live-chapter-head" class="book-chapter-head clasico">
+                <div class="book-chapter-orn">✦</div>
+                <h2 id="live-chapter-title">Capítulo 1 — El faro de basalto</h2>
+                <div class="book-chapter-rule"></div>
+                <div id="live-chapter-cap" class="book-chapter-cap hidden">• • •</div>
               </div>
-              <div class="preset-grid" id="preset-formato">
-                <button type="button" class="preset-card" data-formato="5.5x8.5in" data-ancho="5.5in" data-alto="8.5in">
-                  <strong>Amazon KDP</strong><span>14 × 21,6 cm (5.5 × 8.5 in)</span>
-                </button>
-                <button type="button" class="preset-card" data-formato="6x9in" data-ancho="6in" data-alto="9in">
-                  <strong>Amazon KDP</strong><span>15,2 × 22,9 cm (6 × 9 in)</span>
-                </button>
-                <button type="button" class="preset-card" data-formato="15x23cm" data-ancho="15cm" data-alto="23cm">
-                  <strong>Imprenta local</strong><span>15 × 23 cm (5.9 × 9.1 in)</span>
-                </button>
-                <button type="button" class="preset-card" data-formato="14x21cm" data-ancho="14cm" data-alto="21cm">
-                  <strong>Imprenta local</strong><span>14 × 21 cm (5.5 × 8.3 in)</span>
-                </button>
-                <button type="button" class="preset-card" data-formato="manual">
-                  <strong>Manual</strong><span>Personalizado (cm o in)</span>
-                </button>
-              </div>
-              <div id="manual-formato" class="manual-row hidden">
-                <input id="f-ancho" type="text" placeholder="Ancho (ej. 15cm o 6in)" />
-                <input id="f-alto" type="text" placeholder="Alto (ej. 23cm o 9in)" />
-              </div>
-            </div>
-
-            <!-- 2. Sangrado -->
-            <div class="preset-group">
-              <div class="preset-head">
-                <span class="mono-label">2 · Sangrado (imágenes hasta el borde)</span>
-                <span class="mono-meta">Solo si hay arte al borde</span>
-              </div>
-              <div class="preset-grid cols-4" id="preset-sangrado">
-                <button type="button" class="preset-card" data-val="0mm"><strong>0 mm</strong><span>Solo texto</span></button>
-                <button type="button" class="preset-card" data-val="3mm"><strong>3 mm</strong><span>Imprenta (0.12 in)</span></button>
-                <button type="button" class="preset-card" data-val="0.125in"><strong>3,2 mm (0.125 in)</strong><span>KDP</span></button>
-                <button type="button" class="preset-card" data-val="manual"><strong>Manual</strong><span>Definir</span></button>
-              </div>
-              <div id="manual-sangrado" class="manual-row hidden">
-                <input id="f-sangrado" type="text" placeholder="Ej. 3mm o 0.125in" />
-              </div>
-            </div>
-
-            <!-- 3. Márgenes -->
-            <div class="preset-group">
-              <div class="preset-head">
-                <span class="mono-label">3 · Márgenes (lomo / exterior / sup. / inf.)</span>
-                <span class="mono-meta">En espejo</span>
-              </div>
-              <div class="preset-grid cols-4" id="preset-margenes">
-                <button type="button" class="preset-card" data-m="1.8cm,1.5cm,1.8cm,2.0cm">
-                  <strong>Compactos</strong><span>1.8 / 1.5 / 1.8 / 2.0 cm</span>
-                </button>
-                <button type="button" class="preset-card" data-m="2.2cm,1.8cm,2.0cm,2.2cm">
-                  <strong>Estándar editorial</strong><span>2.2 / 1.8 / 2.0 / 2.2 cm</span>
-                </button>
-                <button type="button" class="preset-card" data-m="2.5cm,1.9cm,2.2cm,2.4cm">
-                  <strong>Amplios</strong><span>2.5 / 1.9 / 2.2 / 2.4 cm</span>
-                </button>
-                <button type="button" class="preset-card" data-m="manual">
-                  <strong>Manual</strong><span>Personalizado</span>
-                </button>
-              </div>
-              <div id="manual-margenes" class="manual-row cols-4 hidden">
-                <input id="f-m-int" type="text" placeholder="Interior (2.2cm)" />
-                <input id="f-m-ext" type="text" placeholder="Exterior (1.8cm)" />
-                <input id="f-m-sup" type="text" placeholder="Superior (2.0cm)" />
-                <input id="f-m-inf" type="text" placeholder="Inferior (2.2cm)" />
-              </div>
-              <div id="kdp-gutter-hint" class="gutter-hint hidden">
-                <span id="kdp-gutter-text" class="mono-meta"></span>
-                <button type="button" id="btn-apply-gutter" class="link-btn mono-label accent hidden">Aplicar recomendado</button>
-              </div>
-            </div>
-
-            <!-- 4. Tipografía -->
-            <div class="preset-group">
-              <div class="preset-head">
-                <span class="mono-label">4 · Tipografía de cuerpo</span>
-                <span class="mono-meta">Caja de texto</span>
-              </div>
-              <div class="preset-grid cols-3" id="preset-fuente">
-                <button type="button" class="preset-card" data-font="Libertinus Serif" data-size="10.5pt" data-lead="1.35em">
-                  <strong>Libertinus Serif</strong><span>10.5pt · 1.35em</span>
-                </button>
-                <button type="button" class="preset-card" data-font="EB Garamond" data-size="11pt" data-lead="1.35em">
-                  <strong>EB Garamond</strong><span>11pt · 1.35em</span>
-                </button>
-                <button type="button" class="preset-card" data-font="manual">
-                  <strong>Manual</strong><span>Otra fuente</span>
-                </button>
-              </div>
-              <div id="manual-fuente" class="manual-row cols-3 hidden">
-                <input id="f-fuente" type="text" placeholder="Fuente" />
-                <input id="f-tamano" type="text" placeholder="11pt" />
-                <input id="f-interlineado" type="text" placeholder="1.35em" />
-              </div>
-            </div>
-
-            <!-- 5. Estilo de capítulos y sangría -->
-            <div class="preset-group">
-              <div class="preset-head">
-                <span class="mono-label">5 · Estilo de capítulos y sangría</span>
-                <span class="mono-meta">Acabado editorial</span>
-              </div>
-              <div class="preset-grid cols-3" id="preset-capitulo">
-                <button type="button" class="preset-card selected" data-cap="clasico">
-                  <strong>Clásico</strong><span>Centrado tradicional</span>
-                </button>
-                <button type="button" class="preset-card" data-cap="minimalista">
-                  <strong>Minimalista</strong><span>Izquierda + línea fina</span>
-                </button>
-                <button type="button" class="preset-card" data-cap="ornamental">
-                  <strong>Ornamental</strong><span>Centrado con ✦ y filete</span>
-                </button>
-              </div>
-              <div class="preset-head" style="margin-top:12px">
-                <span class="mono-meta">Sangría de primera línea</span>
-                <div class="seg-group" id="preset-sangria">
-                  <button type="button" class="seg-btn active" data-sangria="1.2em">1.2em (estándar)</button>
-                  <button type="button" class="seg-btn" data-sangria="1.5em">1.5em (amplia)</button>
-                  <button type="button" class="seg-btn" data-sangria="0em">Sin sangría</button>
-                </div>
-              </div>
-              <div class="preset-head" style="margin-top:10px">
-                <span class="mono-meta">Separador de escenas</span>
-                <div class="seg-group" id="preset-escena">
-                  <button type="button" class="seg-btn active" data-sep="* * *">* * *</button>
-                  <button type="button" class="seg-btn" data-sep="✦">✦</button>
-                  <button type="button" class="seg-btn" data-sep="— ❖ —">— ❖ —</button>
-                  <button type="button" class="seg-btn" data-sep="linea">Línea</button>
-                </div>
-              </div>
-              <div class="preset-head" style="margin-top:10px">
-                <span class="mono-meta">Cabeceras y numeración</span>
-                <div class="seg-group" id="preset-cabecera">
-                  <button type="button" class="seg-btn active" data-cab="clasica">Clásica</button>
-                  <button type="button" class="seg-btn" data-cab="minimalista">Minimalista</button>
-                  <button type="button" class="seg-btn" data-cab="ninguna">Sin cabeceras</button>
-                </div>
-              </div>
-              <label class="checkbox-row" style="margin-top:10px">
-                <input id="f-capitular" type="checkbox" class="rev-check" />
-                <span>Añadir ornamento de apertura tras cada título de capítulo</span>
-              </label>
-            </div>
-
-            <!-- Muestra tipográfica en vivo -->
-            <div class="type-sample">
-              <div class="preset-head">
-                <span id="sample-label" class="mono-meta">Muestra tipográfica en vivo · EB Garamond 11pt</span>
-                <span class="mono-meta">Escala aproximada</span>
-              </div>
-              <p id="sample-text" class="sample-prose">
+              <p id="sample-text" class="book-page-p first-p">
                 Cuando la niebla se retiraba de los acantilados de basalto, el archipiélago revelaba su verdadera geometría. No había en aquellas islas más cartografía que la memoria de los fareros ni otro compás que el silencio de la marea baja golpeando contra los muelles de piedra.
               </p>
-            </div>
+              <p id="sample-text-2" class="book-page-p">
+                Elías subió los sesenta y cuatro peldaños de hierro forjado sosteniendo la lámpara de petróleo con la mano izquierda. Afuera, el viento del noroeste azotaba los cristales curvos de la linterna con una insistencia casi humana.
+              </p>
+              <div id="live-scene-sep" class="book-scene-sep">* * *</div>
+              <p id="sample-text-3" class="book-page-p first-p">
+                —Esta noche no volverá el correo —murmuró para sí mismo mientras comprobaba el nivel de aceite en el depósito de latón.
+              </p>
+              <div id="live-page-footer" class="book-page-footer">1</div>
+            </article>
           </div>
         </div>
       </section>
 
-      <!-- FASE 01: Manuscrito -->
+      <!-- FASE 01: Manuscrito y Capítulos -->
       <section id="view-ingesta" class="phase-view hidden">
         <header class="stage-header">
           <div class="header-title-group">
             <span class="mono-label accent">01 Manuscrito</span>
-            <h1 class="display-lg">Original (Word o Google Docs)</h1>
+            <h1 class="display-lg">Manuscrito y capítulos</h1>
           </div>
-          <button id="btn-import-docx" class="btn btn-outline btn-sm">Reimportar original</button>
+          <div class="header-actions">
+            <label for="docx-input" class="btn btn-outline btn-sm" style="cursor:pointer">
+              <input id="docx-input" type="file" accept=".docx,.odt,.rtf,.md,.txt,.epub" class="sr-only" />
+              <span>Subir archivo</span>
+            </label>
+            <button type="button" id="btn-toggle-gdocs" class="btn btn-outline btn-sm">Google Docs</button>
+            <button type="button" id="btn-import-docx" class="btn btn-outline btn-sm" title="Volver a convertir desde 01_original/">Reimportar</button>
+            <button type="button" id="btn-save-manuscrito" class="btn btn-vermilion btn-sm" disabled>Guardar texto</button>
+          </div>
         </header>
 
-        <div class="split-grid">
-          <div class="split-col col-meta">
-            <div class="mono-label section-kicker">Subir manuscrito (.docx, .odt, .rtf, .md, .txt, .epub)</div>
-            <label for="docx-input" id="dropzone" class="dropzone">
-              <input id="docx-input" type="file" accept=".docx,.odt,.rtf,.md,.txt,.epub" class="sr-only" />
-              <div id="dropzone-title" class="display-md">Arrastra aquí tu novela</div>
-              <div id="dropzone-sub" class="body-muted">Acepta Word (<code>.docx</code>), LibreOffice (<code>.odt</code>), <code>.rtf</code>, <code>.md</code>, <code>.txt</code> o <code>.epub</code>. Se importa automáticamente.</div>
-            </label>
+        <!-- Barra compacta Google Docs (plegable) -->
+        <div id="gdocs-bar" class="ms-gdocs-bar hidden">
+          <div class="drive-row" style="margin-top:0">
+            <input id="drive-url-input" type="url" placeholder="https://docs.google.com/document/d/..." />
+            <button id="btn-import-gdocs" type="button" class="btn btn-ink btn-sm" disabled>Traer desde Google Docs</button>
+          </div>
+          <div id="drive-status" class="mono-meta" style="margin-top:6px"></div>
+          <div id="drive-help-box" class="help-callout hidden">
+            <div class="mono-label accent">Este documento es privado en Google</div>
+            <p class="body-muted" style="margin:6px 0 8px">En Google Docs pulsa <em>Compartir → Cualquier persona con el enlace (Lector)</em> y vuelve a intentarlo, o descárgalo como <code>.docx</code> y súbelo arriba.</p>
+            <a id="drive-open-link" href="#" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Abrir en Google Docs</a>
+          </div>
+        </div>
 
-            <div class="info-box">
+        <!-- Estado vacío / zona de arrastre cuando aún no hay manuscrito -->
+        <div id="ms-empty-drop" class="ms-empty-wrap hidden">
+          <label for="docx-input" id="dropzone" class="dropzone">
+            <div id="dropzone-title" class="display-md">Arrastra aquí tu novela</div>
+            <div id="dropzone-sub" class="body-muted">Acepta Word (<code>.docx</code>), LibreOffice (<code>.odt</code>), <code>.rtf</code>, <code>.md</code>, <code>.txt</code> o <code>.epub</code>. Se importa automáticamente.</div>
+          </label>
+        </div>
+
+        <!-- Workspace de 2 columnas: Índice de capítulos + Editor limpio -->
+        <div id="ms-workspace" class="ms-grid">
+          <aside class="ms-outline">
+            <div class="ms-stats-card">
+              <div class="ms-stat">
+                <strong id="ms-stat-words">0</strong>
+                <span>Palabras</span>
+              </div>
+              <div class="ms-stat">
+                <strong id="ms-stat-chapters">0</strong>
+                <span>Capítulos</span>
+              </div>
+              <div class="ms-stat">
+                <strong id="ms-stat-pages">0</strong>
+                <span>Págs. aprox.</span>
+              </div>
+            </div>
+
+            <div id="ms-alerts" class="ms-alerts hidden"></div>
+
+            <div class="ms-outline-head">
+              <span class="mono-label">Índice de capítulos</span>
+              <span id="ingesta-stats" class="mono-meta"></span>
+            </div>
+            <div id="ms-chapter-list" class="ms-chapter-list">
+              <div class="mono-meta" style="padding:12px">Sin capítulos detectados todavía.</div>
+            </div>
+
+            <div class="ms-orig-footer">
               <div class="preset-head" style="margin-bottom:4px">
-                <span class="mono-label">Archivo original guardado</span>
+                <span class="mono-meta">Original en 01_original/</span>
                 <button type="button" id="btn-open-orig-folder" class="link-btn mono-label accent">Abrir carpeta</button>
               </div>
               <ul id="docx-list" class="clean-list"></ul>
             </div>
+          </aside>
 
-            <div class="info-box">
-              <div class="mono-label">Traer desde Google Docs / Google Drive</div>
-              <p class="body-muted">Pega el enlace de tu documento de Google Docs y pulsa <strong>Traer desde Google Docs</strong> para descargarlo e importarlo en un clic.</p>
-              <div class="drive-row">
-                <input id="drive-url-input" type="url" placeholder="https://docs.google.com/document/d/..." />
-                <button id="btn-import-gdocs" type="button" class="btn btn-ink btn-sm" disabled>Traer desde Google Docs</button>
+          <div class="ms-editor-pane">
+            <div class="ms-editor-bar">
+              <span class="mono-label">Editor limpio del manuscrito</span>
+              <div style="display:flex;align-items:center;gap:10px">
+                <span id="ms-editor-status" class="mono-meta">Edita texto o títulos (# Capítulo) sin tocar código Typst</span>
+                <button type="button" id="btn-ms-find-open" class="btn btn-outline btn-sm" title="Buscar en el manuscrito (Ctrl+F)">Buscar</button>
               </div>
-              <div id="drive-status" class="mono-meta" style="margin-top:6px"></div>
-
-              <div id="drive-help-box" class="help-callout hidden">
-                <div class="mono-label accent">Este documento es privado en Google</div>
-                <p class="body-muted" style="margin:6px 0 8px">Tienes dos formas rápidas de traerlo (sin configurar cuentas ni claves):</p>
-                <ol class="guide-steps">
-                  <li><strong>Opción rápida (1 clic):</strong> en Google Docs pulsa <em>Compartir → Acceso general → Cualquier persona con el enlace (Lector)</em>, vuelve aquí y pulsa <strong>Traer desde Google Docs</strong>. Después puedes volver a ponerlo privado.</li>
-                  <li><strong>Sin cambiar permisos:</strong> abre tu documento, ve a <em>Archivo → Descargar → Microsoft Word (.docx)</em> y arrástralo al recuadro de arriba.</li>
-                </ol>
-                <div style="margin-top:8px">
-                  <a id="drive-open-link" href="#" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Abrir documento en Google Docs</a>
-                </div>
+            </div>
+            <div id="ms-find-bar" class="ms-find-bar hidden">
+              <input id="ms-find-input" type="text" placeholder="Buscar en el manuscrito… (Enter = siguiente, Esc = cerrar)" />
+              <span id="ms-find-count" class="mono-meta">0 / 0</span>
+              <div class="seg-group">
+                <button type="button" id="btn-ms-find-prev" class="seg-btn" title="Anterior (Shift+Enter)">‹</button>
+                <button type="button" id="btn-ms-find-next" class="seg-btn" title="Siguiente (Enter)">›</button>
               </div>
-
-              <details class="guide-details">
-                <summary class="mono-label">Ayuda: ¿cómo cojo mi novela de Google Drive?</summary>
-                <ol class="guide-steps">
-                  <li><strong>Desde Google Docs (recomendado):</strong> abre tu novela en Google Docs, copia la dirección web de arriba y pégala aquí. Si tiene enlace compartido como lector, se importa en 1 clic.</li>
-                  <li><strong>Desde el ordenador:</strong> en Google Docs pulsa <em>Archivo → Descargar → Microsoft Word (.docx)</em> y arrastra el archivo descargado a la zona de arriba.</li>
-                  <li><strong>Si usas Google Drive para Escritorio (Windows):</strong> puedes pulsar el recuadro de arriba y elegir el archivo directamente desde tu unidad <code>G:\Mi unidad\...</code>.</li>
-                </ol>
-              </details>
+              <button type="button" id="btn-ms-find-close" class="toast-close" title="Cerrar (Esc)" aria-label="Cerrar buscador">×</button>
             </div>
-          </div>
-
-          <div class="split-col col-presets">
-            <div class="preset-head">
-              <span class="mono-label">Texto del manuscrito</span>
-              <span id="ingesta-stats" class="mono-meta">Sin importar</span>
-            </div>
-            <pre id="manuscrito-preview" class="code-preview">Aún no se ha importado ningún manuscrito.</pre>
+            <textarea id="manuscrito-editor" class="ms-editor" spellcheck="true" placeholder="Aún no se ha importado ningún manuscrito. Sube un archivo arriba o empieza a escribir aquí..."></textarea>
           </div>
         </div>
       </section>
 
-      <!-- FASE 02: Revisión editorial -->
+      <!-- FASE 02: Revisión editorial (Rediseño Stitch) -->
       <section id="view-revision" class="phase-view hidden">
         <header class="stage-header">
-          <div class="tabs-bar" id="rev-tabs">
-            <button class="tab-btn active" data-rev="ortotipografia">Ortotipografía <span id="cnt-ortotipografia">(0)</span></button>
-            <button class="tab-btn" data-rev="ortografia">Ortografía <span id="cnt-ortografia">(0)</span></button>
-            <button class="tab-btn" data-rev="referencias">Referencias y nombres <span id="cnt-referencias">(0)</span></button>
-            <button class="tab-btn" data-rev="estilo">Estilo <span id="cnt-estilo">(0)</span></button>
+          <div class="header-title-group">
+            <span class="mono-label accent">02 Revisión editorial</span>
+            <h1 class="display-lg">Corrección inteligente del manuscrito</h1>
           </div>
           <div class="header-actions">
             <span id="rev-summary" class="mono-meta">0 pendientes</span>
+            <button id="btn-rev-all" class="btn btn-ink">
+              <svg class="ui-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+              <span>Analizar libro completo</span>
+            </button>
             <button id="btn-apply-rev" class="btn btn-vermilion" disabled>Aplicar aprobadas</button>
           </div>
         </header>
 
-        <div id="rev-tab-desc" class="mono-meta" style="padding:10px 28px 0;color:var(--muted)"></div>
-        <div id="rev-list" class="rev-list"></div>
+        <div class="rev-shell">
+          <div class="rev-cat-grid" id="rev-tabs">
+            <button class="rev-cat-card active" data-rev="ortotipografia">
+              <div class="rev-cat-top">
+                <strong>Ortotipografía</strong>
+                <span class="rev-cat-count" id="cnt-ortotipografia">0</span>
+              </div>
+              <span class="rev-cat-sub">Rayas —, comillas «», cursivas y escenas</span>
+            </button>
+            <button class="rev-cat-card" data-rev="ortografia">
+              <div class="rev-cat-top">
+                <strong>Ortografía</strong>
+                <span class="rev-cat-count" id="cnt-ortografia">0</span>
+              </div>
+              <span class="rev-cat-sub">Tildes, concordancia y erratas</span>
+            </button>
+            <button class="rev-cat-card" data-rev="referencias">
+              <div class="rev-cat-top">
+                <strong>Referencias y nombres</strong>
+                <span class="rev-cat-count" id="cnt-referencias">0</span>
+              </div>
+              <span class="rev-cat-sub">Personajes, lugares y fechas</span>
+            </button>
+            <button class="rev-cat-card" data-rev="estilo">
+              <div class="rev-cat-top">
+                <strong>Estilo</strong>
+                <span class="rev-cat-count" id="cnt-estilo">0</span>
+              </div>
+              <span class="rev-cat-sub">Ritmo, repeticiones y fluidez</span>
+            </button>
+          </div>
+
+          <div id="rev-tab-desc" class="sr-only"></div>
+          <div id="rev-list" class="rev-list"></div>
+        </div>
       </section>
 
-      <!-- FASE 03: Maquetación -->
+      <!-- FASE 03: Maquetación (Alternativa A + Miniaturas) -->
       <section id="view-maquetacion" class="phase-view hidden">
         <header class="stage-header">
           <div class="header-title-group">
@@ -482,32 +615,41 @@
             <h1 class="display-lg">Diseño, capítulos e ilustraciones</h1>
           </div>
           <div class="header-actions">
-            <button id="btn-open-chat-maq" class="btn btn-outline">Asistente IA</button>
-            <button id="btn-save-typ" class="btn btn-ink hidden" disabled>Guardar cambios</button>
+            <button id="btn-sync-from-md-top" class="btn btn-outline btn-sm" title="Regenerar main.typ desde el texto actual de 01 Manuscrito">Sincronizar manuscrito</button>
+            <button id="btn-open-block-maq" class="btn btn-outline">+ Bloque</button>
+            <button id="btn-save-typ" class="btn btn-ink hidden" disabled>Guardar y actualizar vista</button>
             <button id="btn-compile-inline" class="btn btn-vermilion">Generar PDF y EPUB</button>
           </div>
         </header>
 
-        <div class="split-grid">
-          <div class="split-col col-meta">
-            <div class="preset-head" style="margin-bottom:8px">
-              <span class="mono-label accent">Índice visual del libro</span>
-              <span class="mono-meta">Capítulos e imágenes</span>
+        <div class="maq-grid">
+          <!-- Panel izquierdo con pestañas Capítulos | Ilustraciones -->
+          <aside class="maq-sidebar">
+            <div class="seg-group" id="maq-side-tabs" style="width:100%">
+              <button type="button" class="seg-btn active" data-mside="chapters" style="flex:1">Capítulos (<span id="maq-cnt-chapters">0</span>)</button>
+              <button type="button" class="seg-btn" data-mside="imgs" style="flex:1">Ilustraciones (<span id="maq-cnt-imgs">0</span>)</button>
             </div>
-            <div id="book-structure-list" class="structure-list"></div>
 
-            <div class="preset-head" style="margin:18px 0 10px">
-              <span class="mono-label">Ilustraciones y mapas</span>
-              <button type="button" id="btn-open-img-folder" class="link-btn mono-label accent">Abrir carpeta</button>
+            <div id="maq-panel-chapters" class="maq-side-panel">
+              <div id="book-structure-list" class="structure-list maq-structure-full"></div>
             </div>
-            <label for="img-upload-input" id="img-dropzone" class="dropzone dropzone-compact">
-              <input id="img-upload-input" type="file" accept=".png,.jpg,.jpeg,.webp,.svg" class="sr-only" />
-              <div class="dropzone-compact-title">Subir o arrastrar imagen (PNG, JPG, WebP, SVG)</div>
-              <div class="mono-meta">También puedes pegar una captura con Ctrl+V</div>
-            </label>
-            <div id="img-gallery" class="img-gallery"></div>
-          </div>
-          <div class="split-col col-presets">
+
+            <div id="maq-panel-imgs" class="maq-side-panel hidden">
+              <div class="preset-head" style="margin-bottom:8px">
+                <span class="mono-meta">300+ dpi recomendado</span>
+                <button type="button" id="btn-open-img-folder" class="link-btn mono-label accent">Abrir carpeta</button>
+              </div>
+              <label for="img-upload-input" id="img-dropzone" class="dropzone dropzone-compact">
+                <input id="img-upload-input" type="file" accept=".png,.jpg,.jpeg,.webp,.svg" class="sr-only" />
+                <div class="dropzone-compact-title">Subir o arrastrar imagen</div>
+                <div class="mono-meta">PNG, JPG, WebP, SVG o Ctrl+V</div>
+              </label>
+              <div id="img-gallery" class="img-gallery"></div>
+            </div>
+          </aside>
+
+          <!-- Panel derecho: Vista previa | Miniaturas | Editor avanzado -->
+          <div class="maq-stage">
             <div id="typ-stale-banner" class="help-callout hidden" style="margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
               <div>
                 <div class="mono-label accent">Manuscrito actualizado</div>
@@ -518,13 +660,15 @@
 
             <div class="preset-head" style="margin-bottom:12px">
               <div class="seg-group" id="maq-mode-tabs">
-                <button type="button" class="seg-btn active" data-maq-tab="preview">Vista previa del libro</button>
-                <button type="button" class="seg-btn" data-maq-tab="code">Editor avanzado</button>
+                <button type="button" class="seg-btn active" data-maq-tab="preview">Vista previa</button>
+                <button type="button" class="seg-btn" data-maq-tab="thumbs">Miniaturas</button>
+                <button type="button" class="seg-btn" data-maq-tab="code">Editor Papel</button>
+                <button type="button" class="seg-btn" data-maq-tab="epub">Edición Digital (EPUB)</button>
               </div>
               <div id="maq-preview-nav" class="seg-group">
-                <button type="button" id="btn-mprev-prev" class="seg-btn">‹</button>
+                <button type="button" id="btn-mprev-prev" class="seg-btn" title="Página anterior">‹</button>
                 <span id="mprev-indicator" class="seg-label mono-meta">Pág. —</span>
-                <button type="button" id="btn-mprev-next" class="seg-btn">›</button>
+                <button type="button" id="btn-mprev-next" class="seg-btn" title="Página siguiente">›</button>
               </div>
               <div class="quick-typ-bar hidden" id="quick-typ-bar">
                 <button type="button" class="seg-btn" data-ins="\n\n= Nuevo capítulo\n\n">+ Capítulo</button>
@@ -541,7 +685,25 @@
               <canvas id="mprev-canvas" class="hidden"></canvas>
             </div>
 
-            <textarea id="main-typ-editor" class="code-editor hidden" spellcheck="false" placeholder="Pulsa «Compilar PDF + EPUB» para generar un main.typ inicial a partir de manuscrito.md o escríbelo aquí."></textarea>
+            <div id="maq-thumbs-pane" class="maq-thumbs-pane hidden">
+              <div id="maq-thumbs-grid" class="maq-thumbs-grid"></div>
+            </div>
+
+            <textarea id="main-typ-editor" class="code-editor hidden" spellcheck="false" placeholder="Pulsa «Generar PDF y EPUB» para crear main.typ desde manuscrito.md o escríbelo aquí."></textarea>
+
+            <div id="maq-epub-pane" class="ms-editor-pane hidden">
+              <div class="ms-editor-bar" style="flex-wrap:wrap;gap:8px">
+                <div>
+                  <span class="mono-label">Edición Digital (Kindle / EPUB)</span>
+                  <span id="epub-mode-badge" class="mono-meta" style="margin-left:8px">Sincronizado con manuscrito.md</span>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center">
+                  <button type="button" id="btn-reset-epub-md" class="btn btn-outline btn-sm hidden">Volver a sincronizar</button>
+                  <button type="button" id="btn-save-epub-md" class="btn btn-vermilion btn-sm">Guardar y compilar solo EPUB</button>
+                </div>
+              </div>
+              <textarea id="epub-md-editor" class="ms-editor" spellcheck="true" placeholder="Aquí puedes retocar la versión digital (EPUB/Kindle) de forma independiente sin tocar el PDF en papel..."></textarea>
+            </div>
           </div>
         </div>
       </section>
@@ -553,22 +715,7 @@
             <div class="pdf-toolbar">
               <div id="pdf-meta-bar" class="mono-meta">—</div>
               <div class="pdf-controls">
-                <div class="seg-group">
-                  <button id="btn-prev-page" class="seg-btn" title="Página anterior (←)">‹</button>
-                  <input id="page-jump-input" type="number" min="1" class="page-jump-input" title="Ir a página" />
-                  <span id="page-indicator" class="seg-label mono-meta">/ —</span>
-                  <button id="btn-next-page" class="seg-btn" title="Página siguiente (→)">›</button>
-                </div>
-                <div class="seg-group">
-                  <button id="btn-zoom-out" class="seg-btn" title="Reducir">−</button>
-                  <span id="zoom-indicator" class="seg-label mono-meta">100%</span>
-                  <button id="btn-zoom-in" class="seg-btn" title="Ampliar">+</button>
-                </div>
-                <div class="seg-group">
-                  <button id="btn-mode-single" class="seg-btn">Simple</button>
-                  <button id="btn-mode-double" class="seg-btn active">Doble</button>
-                </div>
-                <button id="btn-open-chat-gal" class="btn btn-outline btn-sm" title="Pedir cambios de estilo, bocadillos, post-its o ilustraciones con IA">Asistente IA</button>
+                <button id="btn-open-block-gal" class="btn btn-outline btn-sm" title="Insertar Bocadillo, Post-it, Carta, Recorte o Cita en 1 clic">+ Bloque</button>
                 <button id="btn-galeradas-insert-img" class="btn btn-ink btn-sm" title="Subir e insertar una imagen en la página actual">+ Imagen</button>
                 <button id="btn-compile-galeradas" class="btn btn-vermilion btn-sm" title="Ctrl+G">Actualizar PDF y EPUB</button>
                 <button id="btn-export-pdf" class="btn btn-outline btn-sm hidden" title="Guardar una copia del PDF donde quieras">Exportar PDF…</button>
@@ -588,6 +735,25 @@
                 <div class="pdf-page-wrap" id="wrap-right"><canvas id="canvas-right"></canvas></div>
               </div>
               <iframe id="pdf-fallback" class="pdf-fallback hidden" title="Visor PDF alternativo"></iframe>
+
+              <!-- Barra flotante estilo Stitch -->
+              <div class="pdf-float-bar">
+                <div class="seg-group">
+                  <button id="btn-prev-page" class="seg-btn" title="Página anterior (←)">‹</button>
+                  <input id="page-jump-input" type="number" min="1" class="page-jump-input" title="Ir a página" />
+                  <span id="page-indicator" class="seg-label mono-meta">/ —</span>
+                  <button id="btn-next-page" class="seg-btn" title="Página siguiente (→)">›</button>
+                </div>
+                <div class="seg-group">
+                  <button id="btn-zoom-out" class="seg-btn" title="Reducir">−</button>
+                  <span id="zoom-indicator" class="seg-label mono-meta">100%</span>
+                  <button id="btn-zoom-in" class="seg-btn" title="Ampliar">+</button>
+                </div>
+                <div class="seg-group">
+                  <button id="btn-mode-single" class="seg-btn">Simple</button>
+                  <button id="btn-mode-double" class="seg-btn active">Doble</button>
+                </div>
+              </div>
             </div>
 
             <div class="epub-hint mono-meta">
@@ -651,7 +817,7 @@
 
   <!-- Modal: Nuevo libro -->
   <div id="modal-new-book" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-new-title">
-    <div class="modal-box">
+    <div class="modal-box" style="max-width:500px">
       <div class="mono-label accent">Nuevo proyecto</div>
       <h2 id="modal-new-title" class="display-md">Nuevo libro</h2>
       <form id="form-new-book">
@@ -659,74 +825,24 @@
           <label for="new-book-title">Título del libro</label>
           <input id="new-book-title" type="text" placeholder="Ej. La Brújula de Ceniza" required />
         </div>
+        <div class="field">
+          <label for="new-book-file">Manuscrito (opcional — puedes subirlo ahora o después)</label>
+          <label for="new-book-file" id="new-book-drop" class="dropzone" style="padding:16px;margin-bottom:0">
+            <input id="new-book-file" type="file" accept=".docx,.odt,.rtf,.md,.txt,.epub" class="sr-only" />
+            <div id="new-book-file-label" style="font-size:13px;font-weight:500;color:var(--ink)">Elegir o arrastrar archivo (.docx, .odt, .rtf, .md, .epub)</div>
+            <div class="mono-meta" style="margin-top:3px">Así verás tu Capítulo 1 real desde el primer segundo en Diseño</div>
+          </label>
+        </div>
+        <div class="field">
+          <label for="new-book-gdocs">O pegar enlace de Google Docs (opcional)</label>
+          <input id="new-book-gdocs" type="url" placeholder="https://docs.google.com/document/d/..." />
+        </div>
         <p class="body-muted">Se creará con autor <strong>Sandra Rein</strong> e idioma <strong>Español (ES)</strong> por defecto.</p>
         <div class="modal-actions">
           <button type="button" id="btn-cancel-new" class="btn btn-outline">Cancelar</button>
-          <button type="submit" class="btn btn-ink">Crear libro</button>
+          <button type="submit" id="btn-submit-new-book" class="btn btn-ink">Crear libro</button>
         </div>
       </form>
-    </div>
-  </div>
-
-  <!-- Modal: Ajustes IA -->
-  <div id="modal-ai" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-ai-title">
-    <div class="modal-box" style="max-width:520px">
-      <div class="mono-label accent">Configuración · Opcional</div>
-      <h2 id="modal-ai-title" class="display-md">Ajustes de IA para revisiones</h2>
-      <p class="body-muted" style="margin-bottom:14px">Conecta una API key local de <strong>Gemini</strong> o <strong>Claude</strong> para generar revisiones editoriales y aplicar correcciones automáticas. Se guarda solo en <code>config.local.json</code>.</p>
-
-      <div class="preset-grid" style="grid-template-columns:1fr 1fr;margin-bottom:16px" id="ai-provider-grid">
-        <button type="button" class="preset-card selected" data-provider="gemini">
-          <strong>Gemini API</strong><span>Nivel gratuito (Google AI Studio)</span>
-        </button>
-        <button type="button" class="preset-card" data-provider="claude">
-          <strong>Claude API</strong><span>Pago por uso (Anthropic)</span>
-        </button>
-      </div>
-
-      <div id="ai-gemini-fields" class="hidden">
-        <div class="field">
-          <label for="ai-gemini-key">Gemini API Key (Google AI Studio)</label>
-          <input id="ai-gemini-key" type="password" placeholder="AIza..." />
-        </div>
-        <div class="field">
-          <label for="ai-gemini-model">Modelo Gemini</label>
-          <div class="drive-row" style="margin-top:0">
-            <select id="ai-gemini-model" style="flex:1;height:32px;padding:0 8px;background:var(--paper);border:1px solid var(--hairline);font-family:var(--font-mono);font-size:11.5px;color:var(--ink)">
-              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
-            </select>
-            <button type="button" id="btn-detect-models" class="btn btn-outline btn-sm">Detectar modelos</button>
-          </div>
-        </div>
-      </div>
-
-      <div id="ai-claude-fields" class="hidden">
-        <div class="field">
-          <label for="ai-claude-key">Claude API Key (Anthropic Console)</label>
-          <input id="ai-claude-key" type="password" placeholder="sk-ant-..." />
-        </div>
-        <div class="field">
-          <label for="ai-claude-model">Modelo Claude</label>
-          <input id="ai-claude-model" type="text" value="claude-3-5-sonnet-latest" />
-        </div>
-      </div>
-
-      <details style="margin:12px 0;padding:10px 12px;border:1px solid var(--hairline);background:var(--surface)">
-        <summary class="mono-label" style="cursor:pointer">Tutorial rápido: cómo conseguir una API key</summary>
-        <ol class="body-muted" style="margin:8px 0 0 18px;font-size:12.5px;line-height:1.6">
-          <li><strong>Gemini (gratis)</strong>: entra en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>, inicia sesión con tu cuenta de Google, pulsa <em>Create API key</em> y pégala arriba.</li>
-          <li><strong>Claude (pago por uso)</strong>: entra en <a href="https://console.anthropic.com/" target="_blank" rel="noopener">console.anthropic.com</a>, añade créditos, crea una clave en <em>API Keys</em> y pégala arriba.</li>
-          <li>Pulsa <strong>Guardar ajustes</strong> y después <strong>Probar conexión</strong>.</li>
-        </ol>
-      </details>
-
-      <div id="ai-test-result" class="mono-meta" style="min-height:18px;margin-top:6px"></div>
-
-      <div class="modal-actions">
-        <button type="button" id="btn-ai-test" class="btn btn-outline btn-sm">Probar conexión</button>
-        <button type="button" id="btn-ai-cancel" class="btn btn-outline btn-sm">Cerrar</button>
-        <button type="button" id="btn-ai-save" class="btn btn-ink btn-sm">Guardar ajustes</button>
-      </div>
     </div>
   </div>
 
@@ -819,41 +935,215 @@
     </div>
   </div>
 
-  <!-- Modal: Archivos y configuración -->
+  <!-- Modal: Ajustes completos (Apariencia, IA, Archivos, Sistema) -->
   <div id="modal-files" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-files-title">
-    <div class="modal-box" style="max-width:640px">
-      <div class="mono-label accent">Ubicación de archivos y ajustes</div>
-      <h2 id="modal-files-title" class="display-md">Dónde está cada archivo</h2>
-      <p class="body-muted" style="margin-bottom:14px">Tus libros y tu configuración viven en tu carpeta de documentos, separados del programa para que nunca se borren al actualizar.</p>
+    <div class="modal-box settings-modal">
+      <div class="settings-layout">
+        <nav class="settings-nav" id="settings-nav">
+          <div class="mono-label accent" style="padding:0 10px 8px">Ajustes</div>
+          <button type="button" class="settings-nav-btn active" data-stab="apariencia">Apariencia</button>
+          <button type="button" class="settings-nav-btn" data-stab="ia">Inteligencia Artificial <span id="ai-mode-badge" class="mono-meta" style="display:block;font-size:10.5px">Sin configurar</span></button>
+          <button type="button" class="settings-nav-btn" data-stab="archivos">Biblioteca y archivos</button>
+          <button type="button" class="settings-nav-btn" data-stab="sistema">Sistema y diagnóstico</button>
+        </nav>
 
-      <div id="files-general-list" class="files-list"></div>
+        <div class="settings-content">
+          <div class="settings-content-head">
+            <h2 id="modal-files-title" class="display-md" style="margin:0">Ajustes de Maquetia</h2>
+            <button type="button" id="btn-files-close" class="btn btn-outline btn-sm">Cerrar</button>
+          </div>
 
-      <details class="guide-details" style="margin-top:12px">
-        <summary class="mono-label">Cambiar carpeta de biblioteca (Google Drive / OneDrive / otra ruta)</summary>
-        <p class="body-muted" style="font-size:12px;margin:6px 0 8px">Elige cualquier carpeta de tu ordenador (por ejemplo tu carpeta sincronizada de Google Drive o OneDrive).</p>
-        <div class="drive-row" style="margin-top:0">
-          <input id="custom-data-dir-input" type="text" placeholder="Carpeta de biblioteca..." />
-          <button type="button" id="btn-pick-data-dir" class="btn btn-outline btn-sm">Elegir…</button>
-          <button type="button" id="btn-save-data-dir" class="btn btn-ink btn-sm">Aplicar</button>
-          <button type="button" id="btn-reset-data-dir" class="btn btn-outline btn-sm">Por defecto</button>
+          <!-- Sección 1: Apariencia -->
+          <div id="stab-apariencia" class="settings-panel">
+            <div class="preset-head" style="margin-bottom:10px">
+              <span class="mono-label accent">Estilo visual de Maquetia</span>
+              <span class="mono-meta">Se guarda automáticamente</span>
+            </div>
+            <div class="preset-grid cols-3" id="ui-theme-grid">
+              <button type="button" class="preset-card" data-ui-theme="suizo">
+                <strong>Galería Suiza</strong><span>Alabastro · Verde bosque</span>
+              </button>
+              <button type="button" class="preset-card" data-ui-theme="clasico">
+                <strong>Taller Clásico</strong><span>Marfil cálido · Bermellón</span>
+              </button>
+              <button type="button" class="preset-card" data-ui-theme="nocturno">
+                <strong>Estudio Nocturno</strong><span>Grafito · Mesa de luz</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Sección 2: Inteligencia Artificial -->
+          <div id="stab-ia" class="settings-panel hidden">
+            <p class="body-muted" style="margin:0 0 14px">Conecta una API key local de <strong>Gemini</strong> o <strong>Claude</strong> para revisiones editoriales, asistente de diseño e ilustraciones. Se guarda solo en <code>config.local.json</code>.</p>
+
+            <div class="preset-grid cols-2" style="margin-bottom:16px" id="ai-provider-grid">
+              <button type="button" class="preset-card selected" data-provider="gemini">
+                <strong>Gemini API</strong><span>Nivel gratuito (Google AI Studio)</span>
+              </button>
+              <button type="button" class="preset-card" data-provider="claude">
+                <strong>Claude API</strong><span>Pago por uso (Anthropic)</span>
+              </button>
+            </div>
+
+            <div id="ai-gemini-fields" class="hidden">
+              <div class="field">
+                <label for="ai-gemini-key">Gemini API Key (Google AI Studio)</label>
+                <input id="ai-gemini-key" type="password" placeholder="AIza..." />
+              </div>
+              <div class="field">
+                <label for="ai-gemini-model">Modelo Gemini</label>
+                <div class="drive-row" style="margin-top:0">
+                  <select id="ai-gemini-model" class="full-select" style="flex:1">
+                    <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+                  </select>
+                  <button type="button" id="btn-detect-models" class="btn btn-outline btn-sm">Detectar modelos</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="ai-claude-fields" class="hidden">
+              <div class="field">
+                <label for="ai-claude-key">Claude API Key (Anthropic Console)</label>
+                <input id="ai-claude-key" type="password" placeholder="sk-ant-..." />
+              </div>
+              <div class="field">
+                <label for="ai-claude-model">Modelo Claude</label>
+                <input id="ai-claude-model" type="text" value="claude-3-5-sonnet-latest" />
+              </div>
+            </div>
+
+            <details class="guide-details" style="margin:12px 0">
+              <summary class="mono-label">Tutorial rápido: cómo conseguir una API key</summary>
+              <ol class="guide-steps">
+                <li><strong>Gemini (gratis):</strong> entra en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>, pulsa <em>Create API key</em> y pégala arriba.</li>
+                <li><strong>Claude (pago por uso):</strong> entra en <a href="https://console.anthropic.com/" target="_blank" rel="noopener">console.anthropic.com</a>, crea una clave en <em>API Keys</em> y pégala arriba.</li>
+                <li>Pulsa <strong>Guardar ajustes de IA</strong> y después <strong>Probar conexión</strong>.</li>
+              </ol>
+            </details>
+
+            <div id="ai-test-result" class="mono-meta" style="min-height:18px;margin:8px 0"></div>
+
+            <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px">
+              <button type="button" id="btn-ai-test" class="btn btn-outline btn-sm">Probar conexión</button>
+              <button type="button" id="btn-ai-save" class="btn btn-vermilion btn-sm">Guardar ajustes de IA</button>
+            </div>
+          </div>
+
+          <!-- Sección 3: Biblioteca y archivos -->
+          <div id="stab-archivos" class="settings-panel hidden">
+            <p class="body-muted" style="margin:0 0 12px">Tus libros y tu configuración viven en tu carpeta de documentos, separados del programa para que nunca se borren al actualizar.</p>
+            <div id="files-general-list" class="files-list"></div>
+
+            <details class="guide-details" style="margin-top:14px">
+              <summary class="mono-label">Cambiar carpeta de biblioteca (Google Drive / OneDrive / otra ruta)</summary>
+              <p class="body-muted" style="font-size:12px;margin:6px 0 8px">Elige cualquier carpeta de tu ordenador (por ejemplo tu carpeta sincronizada de Google Drive o OneDrive).</p>
+              <div class="drive-row" style="margin-top:0">
+                <input id="custom-data-dir-input" type="text" placeholder="Carpeta de biblioteca..." />
+                <button type="button" id="btn-pick-data-dir" class="btn btn-outline btn-sm">Elegir…</button>
+                <button type="button" id="btn-save-data-dir" class="btn btn-ink btn-sm">Aplicar</button>
+                <button type="button" id="btn-reset-data-dir" class="btn btn-outline btn-sm">Por defecto</button>
+              </div>
+            </details>
+
+            <div id="files-book-section" class="hidden" style="margin-top:16px">
+              <div class="preset-head" style="margin-bottom:8px">
+                <span id="files-book-heading" class="mono-label accent">Libro activo</span>
+                <button type="button" id="btn-open-book-root" class="btn btn-outline btn-sm">Abrir carpeta del libro</button>
+              </div>
+              <div id="files-book-list" class="files-list"></div>
+            </div>
+          </div>
+
+          <!-- Sección 4: Sistema y diagnóstico -->
+          <div id="stab-sistema" class="settings-panel hidden">
+            <div class="design-card" style="margin-bottom:14px">
+              <div class="preset-head" style="margin-bottom:8px">
+                <span class="mono-label accent">Actualizaciones</span>
+                <button type="button" id="btn-check-updates-manual" class="btn btn-ink btn-sm">Buscar actualizaciones</button>
+              </div>
+              <div id="files-update-status" class="mono-meta">Comprueba si hay una versión más reciente de Maquetia.</div>
+            </div>
+
+            <div class="design-card">
+              <div class="mono-label accent" style="margin-bottom:10px">Historial y soporte</div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap">
+                <button type="button" id="btn-open-history" class="btn btn-outline btn-sm">Registro de actividad (CHANGELOG)</button>
+                <button type="button" id="btn-open-error-diag" class="btn btn-outline btn-sm">Diagnóstico / Enviar error</button>
+              </div>
+            </div>
+          </div>
         </div>
-      </details>
+      </div>
+    </div>
+  </div>
 
-      <div id="files-book-section" class="hidden" style="margin-top:16px">
-        <div class="preset-head" style="margin-bottom:8px">
-          <span id="files-book-heading" class="mono-label accent">Libro activo</span>
-          <button type="button" id="btn-open-book-root" class="btn btn-outline btn-sm">Abrir carpeta del libro</button>
+  <!-- Modal: Insertar Bloque Editorial (+ Bloque) -->
+  <div id="modal-insert-block" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-blk-title">
+    <div class="modal-box" style="max-width:520px">
+      <div class="mono-label accent">Bloque editorial</div>
+      <h2 id="modal-blk-title" class="display-md">Insertar elemento en 1 clic</h2>
+
+      <div class="field" style="margin-top:12px">
+        <label>Tipo de bloque</label>
+        <div class="preset-grid cols-3" id="blk-type-grid">
+          <button type="button" class="preset-card selected" data-btype="bocadillo">
+            <strong>Bocadillo</strong><span>Chat / WhatsApp</span>
+          </button>
+          <button type="button" class="preset-card" data-btype="postit">
+            <strong>Post-it</strong><span>Nota adhesiva</span>
+          </button>
+          <button type="button" class="preset-card" data-btype="carta">
+            <strong>Carta</strong><span>Epistolar / firma</span>
+          </button>
+          <button type="button" class="preset-card" data-btype="recorte">
+            <strong>Recorte</strong><span>Prensa / informe</span>
+          </button>
+          <button type="button" class="preset-card" data-btype="cita">
+            <strong>Cita</strong><span>Texto destacado</span>
+          </button>
         </div>
-        <div id="files-book-list" class="files-list"></div>
       </div>
 
-      <div id="files-update-status" class="mono-meta" style="min-height:18px;margin-top:12px"></div>
+      <div class="field-row">
+        <div class="field">
+          <label id="blk-meta1-lbl" for="blk-meta1">Emisor / Título</label>
+          <input id="blk-meta1" type="text" placeholder="Ej. Clara" />
+        </div>
+        <div class="field" id="blk-meta2-wrap">
+          <label id="blk-meta2-lbl" for="blk-meta2">Hora / Firma / Fuente</label>
+          <input id="blk-meta2" type="text" placeholder="Ej. 21:14" />
+        </div>
+      </div>
+
+      <div class="field" id="blk-lado-wrap">
+        <label>Alineación del bocadillo</label>
+        <div class="seg-group" id="blk-lado-group">
+          <button type="button" class="seg-btn active" data-lado="izq">Izquierda (recibido)</button>
+          <button type="button" class="seg-btn" data-lado="der">Derecha (enviado)</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="blk-body">Texto del bloque</label>
+        <textarea id="blk-body" class="field-textarea" rows="3" placeholder="Escribe aquí el texto..." required></textarea>
+      </div>
+
+      <div class="field">
+        <label for="blk-section-select">Dónde insertarlo</label>
+        <select id="blk-section-select" class="full-select"></select>
+      </div>
+
+      <div class="field">
+        <label>Edición de destino</label>
+        <div class="seg-group" id="blk-dest-group">
+          <button type="button" class="seg-btn active" data-dest="papel">Solo papel (PDF)</button>
+          <button type="button" class="seg-btn" data-dest="ambos">Papel + Digital (adaptado a Kindle)</button>
+        </div>
+      </div>
 
       <div class="modal-actions">
-        <button type="button" id="btn-open-error-diag" class="btn btn-outline btn-sm">Diagnóstico / Enviar error</button>
-        <button type="button" id="btn-open-history" class="btn btn-outline btn-sm">Registro de actividad</button>
-        <button type="button" id="btn-check-updates-manual" class="btn btn-outline btn-sm">Buscar actualizaciones</button>
-        <button type="button" id="btn-files-close" class="btn btn-ink btn-sm">Cerrar</button>
+        <button type="button" id="btn-blk-cancel" class="btn btn-outline btn-sm">Cancelar</button>
+        <button type="button" id="btn-blk-submit" class="btn btn-vermilion btn-sm">Insertar y actualizar PDF</button>
       </div>
     </div>
   </div>
@@ -879,9 +1169,7 @@
     </div>
 
     <div id="chat-messages" class="chat-messages">
-      <div class="chat-msg bot">
-        Pídeme cambios de estilo, convertir diálogos en <strong>bocadillos</strong>, añadir <strong>post-its</strong>, <strong>cartas</strong>, <strong>recortes de prensa</strong>, ajustar tipografía o generar una <strong>ilustración</strong>. Siempre puedes pulsar <strong>Deshacer</strong>.
-      </div>
+      <div class="chat-msg bot">Pídeme cambios de estilo, convertir diálogos en <strong>bocadillos</strong>, añadir <strong>post-its</strong>, <strong>cartas</strong>, <strong>recortes de prensa</strong>, ajustar tipografía o generar una <strong>ilustración</strong>. Siempre puedes pulsar <strong>Deshacer</strong>.</div>
     </div>
 
     <form id="chat-form" class="chat-form">
@@ -922,15 +1210,15 @@
     </div>
   </div>
 
-  <!-- Modal: Confirmación de borrado -->
+  <!-- Modal: Confirmación -->
   <div id="modal-confirm" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-box">
-      <div class="mono-label danger-text">Confirmar eliminación</div>
-      <h2 class="display-md" id="confirm-title">¿Eliminar esta nota?</h2>
+      <div class="mono-label accent">Confirmar acción</div>
+      <h2 class="display-md" id="confirm-title">¿Confirmar?</h2>
       <p class="body-muted" id="confirm-body">Esta acción no se puede deshacer.</p>
       <div class="modal-actions">
         <button type="button" id="btn-confirm-cancel" class="btn btn-outline">Cancelar</button>
-        <button type="button" id="btn-confirm-ok" class="btn btn-danger">Eliminar</button>
+        <button type="button" id="btn-confirm-ok" class="btn btn-vermilion">Continuar</button>
       </div>
     </div>
   </div>

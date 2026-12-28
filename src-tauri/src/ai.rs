@@ -19,6 +19,7 @@ pub fn load_ai_config(paths: &AppPaths) -> Map<String, Value> {
     map.insert("gemini_model".into(), json!("gemini-3.5-flash-lite"));
     map.insert("claude_api_key".into(), json!(""));
     map.insert("claude_model".into(), json!("claude-3-5-sonnet-latest"));
+    map.insert("ui_theme".into(), json!("suizo"));
     map.insert("last_seen_version".into(), json!(""));
 
     if let Ok(txt) = fs::read_to_string(&paths.config_path) {
@@ -40,6 +41,11 @@ pub fn save_ai_config(paths: &AppPaths, payload: &Value) -> Result<Map<String, V
     if let Some(p) = payload["provider"].as_str() {
         if p == "gemini" || p == "claude" {
             cfg.insert("provider".into(), json!(p));
+        }
+    }
+    if let Some(t) = payload["ui_theme"].as_str() {
+        if matches!(t, "clasico" | "nocturno" | "suizo") {
+            cfg.insert("ui_theme".into(), json!(t));
         }
     }
     for key in ["gemini_model", "claude_model"] {
@@ -81,6 +87,7 @@ pub fn public_ai_config(cfg: &Map<String, Value>) -> Value {
         "claude_model": s("claude_model", "claude-3-5-sonnet-latest"),
         "has_gemini_key": !s("gemini_api_key", "").is_empty(),
         "has_claude_key": !s("claude_api_key", "").is_empty(),
+        "ui_theme": s("ui_theme", "suizo"),
     })
 }
 
@@ -256,6 +263,11 @@ pub fn get_revisiones(book_dir: &Path) -> Value {
         .and_then(|t| serde_json::from_str::<Vec<String>>(&t).ok())
         .map(|v| v.into_iter().collect())
         .unwrap_or_default();
+    let descartadas_set: HashSet<String> = fs::read_to_string(rev_dir.join("descartadas.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Vec<String>>(&t).ok())
+        .map(|v| v.into_iter().collect())
+        .unwrap_or_default();
 
     let mut result = Map::new();
     for tipo in ["ortotipografia", "ortografia", "referencias", "estilo"] {
@@ -266,6 +278,7 @@ pub fn get_revisiones(book_dir: &Path) -> Value {
                     it["aprobado"] = json!(ap);
                 }
                 it["aplicada"] = json!(aplicadas_set.contains(&id));
+                it["descartada"] = json!(descartadas_set.contains(&id));
             }
         }
         result.insert(tipo.into(), Value::Array(items));
@@ -290,7 +303,8 @@ pub fn generar_revision(paths: &AppPaths, book_dir: &Path, tipo: &str) -> Result
 
     let prompt = format!(
         "Eres un corrector editorial profesional de novela en español.\n\
-         {instr}\n\n\
+         {instr}\n\
+         REGLA IMPORTANTE: Ignora por completo etiquetas de imágenes (`<img>`, `![...]`) y marcas Markdown (`#`, `***`); nunca sugieras eliminar ni reformatear imágenes.\n\n\
          Devuelve ÚNICAMENTE una lista Markdown con este formato exacto por cada hallazgo:\n\
          - [ ] [CAPÍTULO O ZONA] texto original -> sugerencia | motivo breve\n\n\
          No incluyas introducción ni texto extra. Manuscrito:\n\n{manuscrito}"
@@ -324,6 +338,39 @@ pub fn generar_revision(paths: &AppPaths, book_dir: &Path, tipo: &str) -> Result
     Ok(json!({ "ok": true, "tipo": tipo, "archivo": format!("03_revisiones/{tipo}.md") }))
 }
 
+fn try_flexible_replace(text: &str, orig: &str, sug: &str) -> Option<String> {
+    if orig.is_empty() || sug.is_empty() {
+        return None;
+    }
+    if text.contains(orig) {
+        return Some(text.replacen(orig, sug, 1));
+    }
+    let words: Vec<&str> = orig.split_whitespace().collect();
+    if words.is_empty() {
+        return None;
+    }
+    let pattern = words
+        .iter()
+        .map(|w| {
+            let cleaned = w.trim_matches(|c| matches!(c, '*' | '_'));
+            let esc = regex::escape(cleaned);
+            if esc.starts_with(r"\-") || esc.starts_with('—') || esc.starts_with('–') {
+                let rest = cleaned.trim_start_matches(|c| matches!(c, '-' | '—' | '–'));
+                format!(r"\\?[*_]*[-—–]\s*{}[*_]*", regex::escape(rest))
+            } else {
+                format!(r"\\?[*_]*{}[*_]*", esc)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(r"[\s*_\\]+");
+    let re = Regex::new(&pattern).ok()?;
+    if re.is_match(text) {
+        Some(re.replace(text, regex::NoExpand(sug)).into_owned())
+    } else {
+        None
+    }
+}
+
 pub fn aplicar_revisiones(paths: &AppPaths, book_dir: &Path) -> Result<Value, String> {
     let rev_dir = book_dir.join("03_revisiones");
     let md_path = book_dir.join("02_manuscrito").join("manuscrito.md");
@@ -337,12 +384,20 @@ pub fn aplicar_revisiones(paths: &AppPaths, book_dir: &Path) -> Result<Value, St
         .and_then(|t| serde_json::from_str::<Vec<String>>(&t).ok())
         .map(|v| v.into_iter().collect())
         .unwrap_or_default();
+    let descartadas_set: HashSet<String> = fs::read_to_string(rev_dir.join("descartadas.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Vec<String>>(&t).ok())
+        .map(|v| v.into_iter().collect())
+        .unwrap_or_default();
 
     let mut pending = Vec::new();
     for tipo in ["ortotipografia", "ortografia", "referencias", "estilo"] {
         for it in parse_revision_markdown(&rev_dir.join(format!("{tipo}.md"))) {
             let id = it["id"].as_str().unwrap_or("").to_string();
-            if aprobados_map.get(&id).copied().unwrap_or(false) && !aplicadas_set.contains(&id) {
+            if aprobados_map.get(&id).copied().unwrap_or(false)
+                && !aplicadas_set.contains(&id)
+                && !descartadas_set.contains(&id)
+            {
                 pending.push(it);
             }
         }
@@ -354,11 +409,18 @@ pub fn aplicar_revisiones(paths: &AppPaths, book_dir: &Path) -> Result<Value, St
     let mut manual_items = Vec::new();
 
     for it in batch {
-        let orig = it["original"].as_str().unwrap_or("").trim().trim_matches('`');
-        let sug = it["sugerencia"].as_str().unwrap_or("").trim().trim_matches('`');
+        let orig_raw = it["original"].as_str().unwrap_or("").trim();
+        let sug_raw = it["sugerencia"].as_str().unwrap_or("").trim();
+        let orig = orig_raw.trim_matches(|c| matches!(c, '`' | '"' | '\'' | '«' | '»')).trim();
+        let sug = sug_raw.trim_matches(|c| matches!(c, '`' | '"' | '\'' | '«' | '»')).trim();
         let id = it["id"].as_str().unwrap_or("").to_string();
-        if !orig.is_empty() && !sug.is_empty() && text.contains(orig) {
-            text = text.replace(orig, sug);
+        if !orig_raw.is_empty() && !sug_raw.is_empty() && text.contains(orig_raw) {
+            text = text.replacen(orig_raw, sug_raw, 1);
+            aplicadas_set.insert(id);
+            applied += 1;
+            applied_details.push(format!("[{}] `{orig_raw}` → `{sug_raw}`", it["ubicacion"].as_str().unwrap_or("")));
+        } else if let Some(updated) = try_flexible_replace(&text, orig, sug) {
+            text = updated;
             aplicadas_set.insert(id);
             applied += 1;
             applied_details.push(format!("[{}] `{orig}` → `{sug}`", it["ubicacion"].as_str().unwrap_or("")));
@@ -368,9 +430,13 @@ pub fn aplicar_revisiones(paths: &AppPaths, book_dir: &Path) -> Result<Value, St
     }
 
     let mut ai_applied = 0usize;
+    let mut motivo_pendientes = String::new();
     let cfg = load_ai_config(paths);
     let provider = cfg.get("provider").and_then(|v| v.as_str()).unwrap_or("gemini");
     let key = cfg.get(&format!("{provider}_api_key")).and_then(|v| v.as_str()).unwrap_or("");
+    if !manual_items.is_empty() && key.is_empty() {
+        motivo_pendientes = "El fragmento exacto no coincide literalmente en manuscrito.md y no hay API de IA configurada para localizarlo.".into();
+    }
     if !manual_items.is_empty() && !key.is_empty() {
         let lista_txt: String = manual_items
             .iter()
@@ -404,32 +470,40 @@ pub fn aplicar_revisiones(paths: &AppPaths, book_dir: &Path) -> Result<Value, St
             let model = cfg.get("gemini_model").and_then(|v| v.as_str()).unwrap_or("gemini-3.5-flash-lite");
             call_gemini(key, model, &ai_prompt)
         };
-        if let Ok(raw_json) = raw_res {
-            let re_arr = Regex::new(r"(?s)\[.*\]").unwrap();
-            if let Some(m) = re_arr.find(&raw_json) {
-                if let Ok(Value::Array(patches)) = serde_json::from_str::<Value>(m.as_str()) {
-                    let mut applied_ids = HashSet::new();
-                    for patch in patches {
-                        let orig = patch["original"].as_str().unwrap_or("").trim();
-                        let rep = patch["reemplazo"].as_str().unwrap_or("").trim();
-                        if !orig.is_empty() && !rep.is_empty() && text.contains(orig) {
-                            text = text.replace(orig, rep);
-                            ai_applied += 1;
-                            if let Some(pid) = patch["id"].as_str() {
-                                applied_ids.insert(pid.to_string());
+        match raw_res {
+            Ok(raw_json) => {
+                let re_arr = Regex::new(r"(?s)\[.*\]").unwrap();
+                if let Some(m) = re_arr.find(&raw_json) {
+                    if let Ok(Value::Array(patches)) = serde_json::from_str::<Value>(m.as_str()) {
+                        let mut applied_ids = HashSet::new();
+                        for patch in patches {
+                            let orig = patch["original"].as_str().unwrap_or("").trim();
+                            let rep = patch["reemplazo"].as_str().unwrap_or("").trim();
+                            if !orig.is_empty() && !rep.is_empty() && text.contains(orig) {
+                                text = text.replace(orig, rep);
+                                ai_applied += 1;
+                                if let Some(pid) = patch["id"].as_str() {
+                                    applied_ids.insert(pid.to_string());
+                                }
                             }
                         }
+                        manual_items.retain(|it| {
+                            let id = it["id"].as_str().unwrap_or("");
+                            if applied_ids.contains(id) {
+                                aplicadas_set.insert(id.to_string());
+                                false
+                            } else {
+                                true
+                            }
+                        });
                     }
-                    manual_items.retain(|it| {
-                        let id = it["id"].as_str().unwrap_or("");
-                        if applied_ids.contains(id) {
-                            aplicadas_set.insert(id.to_string());
-                            false
-                        } else {
-                            true
-                        }
-                    });
                 }
+                if !manual_items.is_empty() {
+                    motivo_pendientes = "La sugerencia no coincide exactamente con el texto actual de manuscrito.md (puede ser una sugerencia de estilo general o ya modificada). Edítala directamente en 01 Manuscrito o descártala.".into();
+                }
+            }
+            Err(e) => {
+                motivo_pendientes = format!("No coincidió literalmente y falló el apoyo de IA: {e}");
             }
         }
     }
@@ -455,6 +529,7 @@ pub fn aplicar_revisiones(paths: &AppPaths, book_dir: &Path) -> Result<Value, St
         "aplicadas": total_applied,
         "manuales": manual_items.len(),
         "con_ia": ai_applied,
+        "motivo_pendientes": motivo_pendientes,
     }))
 }
 

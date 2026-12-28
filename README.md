@@ -19,13 +19,15 @@ Descarga el instalador de la última versión en **[GitHub Releases](https://git
 
 ## 2. Flujo de trabajo en Maquetia
 
-1. **00 · Ficha técnica y diseño**: metadatos, **4 temas editoriales en 1 clic** (*Novela Clásica*, *Fantasía / Histórica*, *Contemporánea*, *Thriller / Ágil*), tamaño de corte KDP/imprenta (cm e in), sangrado (*bleed*) real, márgenes espejo con **asistente de medianil KDP**, tipografía, estilo de capítulos, separadores de escena, cabeceras, **portada EPUB** y páginas preliminares/finales (créditos/ISBN, dedicatoria, epígrafe, agradecimientos, biografía).
-2. **01 · Manuscrito**: arrastra tu novela en **`.docx`, `.odt`, `.rtf`, `.md`, `.txt` o `.epub`** (importación automática en 1 paso) o pega el enlace de **Google Docs** para traerla en 1 clic. El original queda intacto en `01_original/`.
-3. **02 · Revisión editorial (IA)**: revisiones de *Ortotipografía*, *Ortografía*, *Referencias y nombres* y *Estilo* mediante tu API key local de **Gemini** (gratuita) o **Claude**, con aprobación individual y aplicación por lotes en `02_manuscrito/manuscrito.md`.
-4. **03 · Maquetación**: índice visual del libro (preliminares, capítulos e imágenes), galería con **DPI reales** para el tamaño de corte elegido, subida por selector / *drag & drop* / `Ctrl+V`, **vista previa del PDF** integrada y pestaña *Editor avanzado* (`main.typ`) con barra rápida.
-5. **04 · Galeradas PDF / EPUB y KDP**: visor a doble página offline (`PDF.js`), navegación con `←` / `→` y salto a página, botón **+ Imagen** (inserta láminas a página completa, **a sangre completa** o ilustraciones en bloque y sincroniza con EPUB), **Notas de galeradas**, pestaña **Pre-flight KDP** con **calculadora de lomo y cubierta**, y exportación nativa (**Exportar PDF…**, **Exportar EPUB…**, **Abrir PDF**).
+1. **00 · Diseño y ficha**: tarjeta de libro con portada EPUB, **8 temas editoriales en 1 clic** (*Romántica Contemporánea*, *Romántica Doble POV*, *Saga / Romantasy*, *Íntimo / Epistolar*, *Novela Clásica*, *Fantasía / Histórica*, *Contemporánea*, *Thriller / Ágil*), selector rápido de separador de escenas, 3 acordeones limpios (formato/KDP, tipografía, preliminares/ISBN) y **vista previa de página en vivo** que actualiza el PDF automáticamente al guardar.
+2. **01 · Manuscrito y capítulos**: subida opcional ya al crear el libro (`.docx`, `.odt`, `.rtf`, `.md`, `.txt`, `.epub` o **Google Docs**), limpieza automática de caracteres de Word/Pandoc, **índice interactivo de capítulos** con palabras, páginas estimadas y alertas de estructura, más **editor limpio con buscador (`Ctrl+F`)**.
+3. **02 · Revisión editorial (IA)**: botón único **Analizar libro completo** (*Ortotipografía*, *Ortografía*, *Referencias y nombres*, *Estilo*) con Gemini o Claude, tarjetas con dif visual, **Aprobar**, **Descartar / Restaurar**, **Ir al texto** y aplicación inteligente al manuscrito.
+4. **03 · Maquetación (Papel y Digital)**: barra lateral con pestañas *Capítulos* (clic para saltar a la página exacta del PDF o al editor) e *Ilustraciones* (DPI reales y `Ctrl+V`), **Vista previa**, **Miniaturas**, **Editor Papel (`main.typ`)**, **Edición Digital independiente (`epub.md`)** y botón **+ Bloque** (*Bocadillo*, *Post-it*, *Carta*, *Recorte*, *Cita*) con destino **Solo papel (PDF)** o **Papel + Digital (adaptado a Kindle)**.
+5. **04 · Galeradas PDF / EPUB y KDP**: visor a doble página offline (`PDF.js`) con barra flotante, **Notas de galeradas**, pestaña **Pre-flight KDP** con calculadora de lomo y cubierta, y exportación nativa (**Exportar PDF…**, **Exportar EPUB…**, **Abrir PDF**).
+6. **Asistente editorial IA y Ajustes unificados**: chat lateral siempre accesible desde la barra superior (cambios de estilo, bloques, ilustraciones y *Deshacer* en 1 clic) y panel de **Ajustes** con 3 temas visuales (*Galería Suiza*, *Taller Clásico*, *Estudio Nocturno*), API de IA, biblioteca/carpetas y diagnóstico.
 
 ### Atajos de teclado
+- `Ctrl+F` — Buscar en el editor limpio de Manuscrito.
 - `Ctrl+S` — Guardar cambios en la fase activa.
 - `Ctrl+G` — Generar / Actualizar PDF y EPUB.
 - `Ctrl+N` — Nuevo libro.

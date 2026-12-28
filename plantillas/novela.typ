@@ -111,6 +111,40 @@
         #line(length: 3.4cm, stroke: 0.5pt + luma(140))
       ]
       v(1.6cm)
+    } else if estilo-capitulo == "romantica" {
+      v(3.0cm)
+      align(center)[
+        #text(size: 19pt, style: "italic", weight: "regular")[#it.body]
+        #v(0.35cm)
+        #line(length: 2.6cm, stroke: 0.45pt + luma(150))
+      ]
+      v(1.6cm)
+    } else if estilo-capitulo == "doble_pov" {
+      v(2.6cm)
+      align(left)[
+        #text(size: 17pt, weight: "semibold", tracking: 0.05em)[#it.body]
+        #v(0.28cm)
+        #line(length: 3.8cm, stroke: 0.5pt + luma(120))
+      ]
+      v(1.5cm)
+    } else if estilo-capitulo == "romantasy" {
+      v(3.2cm)
+      align(center)[
+        #text(size: 9.5pt, fill: luma(110), tracking: 0.25em)[✧ ─── ✦ ─── ✧]
+        #v(0.4cm)
+        #text(size: 19pt, weight: "semibold", tracking: 0.04em)[#it.body]
+        #v(0.4cm)
+        #line(length: 4.2cm, stroke: 0.5pt + luma(140))
+      ]
+      v(1.6cm)
+    } else if estilo-capitulo == "intimo" {
+      v(3.0cm)
+      align(center)[
+        #text(size: 11pt, fill: luma(110))[❧]
+        #v(0.3cm)
+        #text(size: 18pt, style: "italic", weight: "regular")[#it.body]
+      ]
+      v(1.6cm)
     } else {
       v(3.5cm)
       align(center)[

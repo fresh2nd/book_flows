@@ -342,6 +342,10 @@ pub fn build_novela_show_block(book_dir: &Path, meta: &BTreeMap<String, String>)
     let estilo_cap = match get("estilo_capitulo", "clasico").as_str() {
         "minimalista" => "minimalista",
         "ornamental" => "ornamental",
+        "romantica" => "romantica",
+        "doble_pov" => "doble_pov",
+        "romantasy" => "romantasy",
+        "intimo" => "intimo",
         _ => "clasico",
     };
     let estilo_cab = match get("estilo_cabecera", "clasica").as_str() {

@@ -135,11 +135,15 @@ fn get_ingesta(app: AppHandle, slug: String) -> Result<Value, String> {
 
     let md_path = book_dir.join("02_manuscrito").join("manuscrito.md");
     let mut chapters = 0usize;
+    let mut words = 0usize;
     let mut preview = String::new();
+    let mut contenido = String::new();
     if let Ok(txt) = fs::read_to_string(&md_path) {
         let re = Regex::new(r"(?m)^#\s+").unwrap();
         chapters = re.find_iter(&txt).count();
+        words = txt.split_whitespace().count();
         preview = txt.chars().take(1500).collect();
+        contenido = txt;
     }
     let img_dir = book_dir.join("02_manuscrito").join("imagenes");
     let mut imgs: Vec<String> = fs::read_dir(&img_dir)
@@ -155,9 +159,24 @@ fn get_ingesta(app: AppHandle, slug: String) -> Result<Value, String> {
     Ok(json!({
         "docx_files": docx_files,
         "capitulos": chapters,
+        "palabras": words,
         "imagenes": imgs,
         "preview": preview,
+        "contenido": contenido,
     }))
+}
+
+#[tauri::command]
+fn save_manuscrito_cmd(app: AppHandle, slug: String, contenido: String) -> Result<Value, String> {
+    let p = paths::get_paths(&app);
+    let book_dir = paths::safe_book_dir(&p, &slug)?;
+    let md_dir = book_dir.join("02_manuscrito");
+    fs::create_dir_all(&md_dir).map_err(|e| e.to_string())?;
+    fs::write(md_dir.join("manuscrito.md"), &contenido).map_err(|e| e.to_string())?;
+    let re = Regex::new(r"(?m)^#\s+").unwrap();
+    let chapters = re.find_iter(&contenido).count();
+    let words = contenido.split_whitespace().count();
+    Ok(json!({ "ok": true, "capitulos": chapters, "palabras": words }))
 }
 
 #[tauri::command]
@@ -202,13 +221,22 @@ fn get_revisiones_cmd(app: AppHandle, slug: String) -> Result<Value, String> {
 }
 
 #[tauri::command]
-fn save_revisiones_cmd(app: AppHandle, slug: String, aprobados: Value) -> Result<Value, String> {
+fn save_revisiones_cmd(
+    app: AppHandle,
+    slug: String,
+    aprobados: Value,
+    descartadas: Option<Value>,
+) -> Result<Value, String> {
     let p = paths::get_paths(&app);
     let book_dir = paths::safe_book_dir(&p, &slug)?;
     let rev_dir = book_dir.join("03_revisiones");
     fs::create_dir_all(&rev_dir).map_err(|e| e.to_string())?;
     let body = serde_json::to_string_pretty(&aprobados).map_err(|e| e.to_string())?;
     fs::write(rev_dir.join("aprobados.json"), format!("{body}\n")).map_err(|e| e.to_string())?;
+    if let Some(desc) = descartadas {
+        let dbody = serde_json::to_string_pretty(&desc).map_err(|e| e.to_string())?;
+        fs::write(rev_dir.join("descartadas.json"), format!("{dbody}\n")).map_err(|e| e.to_string())?;
+    }
     Ok(json!({ "ok": true }))
 }
 
@@ -370,10 +398,50 @@ fn regenerar_typ_cmd(app: AppHandle, slug: String) -> Result<Value, String> {
 }
 
 #[tauri::command]
-fn compile_book_cmd(app: AppHandle, slug: String) -> Result<Value, String> {
+fn compile_book_cmd(app: AppHandle, slug: String, target: Option<String>) -> Result<Value, String> {
+    let p = paths::get_paths(&app);
+    paths::sync_plantillas(&p);
+    let book_dir = paths::safe_book_dir(&p, &slug)?;
+    Ok(compile::compile_book_target(&p, &book_dir, target.as_deref().unwrap_or("all")))
+}
+
+#[tauri::command]
+fn get_epub_md_cmd(app: AppHandle, slug: String) -> Result<Value, String> {
     let p = paths::get_paths(&app);
     let book_dir = paths::safe_book_dir(&p, &slug)?;
-    Ok(compile::compile_book(&p, &book_dir))
+    let custom_path = book_dir.join("04_maquetacion").join("epub.md");
+    let base_path = book_dir.join("02_manuscrito").join("manuscrito.md");
+    let personalizado = custom_path.exists();
+    let contenido = if personalizado {
+        fs::read_to_string(&custom_path).unwrap_or_default()
+    } else {
+        fs::read_to_string(&base_path).unwrap_or_default()
+    };
+    Ok(json!({ "personalizado": personalizado, "contenido": contenido }))
+}
+
+#[tauri::command]
+fn save_epub_md_cmd(app: AppHandle, slug: String, contenido: String) -> Result<Value, String> {
+    let p = paths::get_paths(&app);
+    let book_dir = paths::safe_book_dir(&p, &slug)?;
+    let maq_dir = book_dir.join("04_maquetacion");
+    fs::create_dir_all(&maq_dir).map_err(|e| e.to_string())?;
+    fs::write(maq_dir.join("epub.md"), &contenido).map_err(|e| e.to_string())?;
+    books::append_changelog(&book_dir, "Actualizada edición digital independiente (04_maquetacion/epub.md).");
+    Ok(json!({ "ok": true }))
+}
+
+#[tauri::command]
+fn reset_epub_md_cmd(app: AppHandle, slug: String) -> Result<Value, String> {
+    let p = paths::get_paths(&app);
+    let book_dir = paths::safe_book_dir(&p, &slug)?;
+    let custom_path = book_dir.join("04_maquetacion").join("epub.md");
+    if custom_path.exists() {
+        let _ = fs::remove_file(&custom_path);
+    }
+    let contenido = fs::read_to_string(book_dir.join("02_manuscrito").join("manuscrito.md")).unwrap_or_default();
+    books::append_changelog(&book_dir, "EPUB vuelto a sincronizar con 02_manuscrito/manuscrito.md.");
+    Ok(json!({ "ok": true, "contenido": contenido }))
 }
 
 #[tauri::command]
@@ -515,6 +583,52 @@ fn get_app_log_cmd(app: AppHandle) -> Value {
 }
 
 #[tauri::command]
+fn insert_block_cmd(
+    app: AppHandle,
+    slug: String,
+    snippet: String,
+    linea_seccion: Option<usize>,
+    epub_snippet: Option<String>,
+) -> Result<Value, String> {
+    let p = paths::get_paths(&app);
+    let book_dir = paths::safe_book_dir(&p, &slug)?;
+    let meta = books::parse_simple_yaml(&book_dir.join("libro.yaml"));
+    let main_typ = books::ensure_main_typ(&book_dir, &meta, false)?;
+    let typ_text = books::ensure_ilustracion_import(&fs::read_to_string(&main_typ).unwrap_or_default());
+    let mut lines: Vec<String> = typ_text.lines().map(|l| l.to_string()).collect();
+    let idx = match linea_seccion {
+        Some(ls) if ls >= 1 && ls <= lines.len() => ls,
+        _ => lines.len(),
+    };
+    lines.insert(idx, format!("\n{}\n", snippet.trim()));
+    fs::write(&main_typ, lines.join("\n") + "\n").map_err(|e| e.to_string())?;
+    let mut target = "pdf";
+    if let Some(es) = epub_snippet.filter(|s| !s.trim().is_empty()) {
+        let custom_epub = book_dir.join("04_maquetacion").join("epub.md");
+        let epub_target = if custom_epub.exists() {
+            custom_epub
+        } else {
+            book_dir.join("02_manuscrito").join("manuscrito.md")
+        };
+        if epub_target.exists() {
+            let mut md = fs::read_to_string(&epub_target).unwrap_or_default();
+            md.push_str("\n\n");
+            md.push_str(es.trim());
+            md.push('\n');
+            let _ = fs::write(&epub_target, md);
+            target = "all";
+        }
+    }
+    books::append_changelog(&book_dir, if target == "all" {
+        "Insertado bloque editorial en Papel y Digital (adaptado a Kindle)."
+    } else {
+        "Insertado bloque editorial (Solo papel)."
+    });
+    let comp = compile::compile_book_target(&p, &book_dir, target);
+    Ok(json!({ "ok": true, "compilacion": comp }))
+}
+
+#[tauri::command]
 fn chat_maquetacion_cmd(app: AppHandle, slug: String, mensaje: String) -> Result<Value, String> {
     let p = paths::get_paths(&app);
     let book_dir = paths::safe_book_dir(&p, &slug)?;
@@ -592,6 +706,7 @@ pub fn run() {
             get_ficha,
             save_ficha,
             get_ingesta,
+            save_manuscrito_cmd,
             upload_docx,
             import_docx_cmd,
             import_gdocs_cmd,
@@ -607,6 +722,9 @@ pub fn run() {
             save_main_typ_cmd,
             regenerar_typ_cmd,
             compile_book_cmd,
+            get_epub_md_cmd,
+            save_epub_md_cmd,
+            reset_epub_md_cmd,
             get_secciones_cmd,
             get_galeradas_cmd,
             save_galeradas_cmd,
@@ -623,6 +741,7 @@ pub fn run() {
             send_error_report_cmd,
             chat_maquetacion_cmd,
             undo_chat_maquetacion_cmd,
+            insert_block_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Maquetia");
