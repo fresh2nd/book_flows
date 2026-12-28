@@ -41,7 +41,7 @@ pub fn read_image_dimensions(path: &Path) -> Option<(u32, u32)> {
                 continue;
             }
             let marker = data[i + 1];
-            if matches!(marker, 0xC0 | 0xC1 | 0xC2) {
+            if matches!(marker, 0xC0..=0xC2) {
                 let h = u16::from_be_bytes([data[i + 5], data[i + 6]]) as u32;
                 let w = u16::from_be_bytes([data[i + 7], data[i + 8]]) as u32;
                 return Some((w, h));
@@ -78,7 +78,7 @@ pub fn read_image_dimensions(path: &Path) -> Option<(u32, u32)> {
 }
 
 pub fn sanitize_image_filename(raw_name: &str, img_dir: &Path) -> Result<String, String> {
-    let base = raw_name.split(['/', '\\']).last().unwrap_or("").trim();
+    let base = raw_name.split(['/', '\\']).next_back().unwrap_or("").trim();
     let p = Path::new(base);
     let ext = p
         .extension()
@@ -113,7 +113,7 @@ fn norm_words(text: &str) -> String {
     re_ws.replace_all(&t, " ").trim().to_lowercase()
 }
 
-fn find_anchor_line(lines: &[String], anchor_text: &str, prefer_end: bool) -> Option<usize> {
+pub fn find_anchor_line(lines: &[String], anchor_text: &str, prefer_end: bool) -> Option<usize> {
     let norm = norm_words(anchor_text);
     let words: Vec<&str> = norm.split_whitespace().collect();
     if words.len() < 3 {
@@ -171,7 +171,7 @@ pub fn insert_image_into_book(
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| "libro".into());
     let raw_nombre = payload["nombre"].as_str().unwrap_or("");
-    let nombre = raw_nombre.split(['/', '\\']).last().unwrap_or("").trim();
+    let nombre = raw_nombre.split(['/', '\\']).next_back().unwrap_or("").trim();
     let img_path = book_dir.join("02_manuscrito").join("imagenes").join(nombre);
     if nombre.is_empty() || !img_path.exists() {
         return Err(format!(
@@ -223,6 +223,20 @@ pub fn insert_image_into_book(
             if ls >= 1 && ls <= lines.len() {
                 insert_idx = Some(ls);
                 section_title = lines[ls - 1].trim_start_matches('=').trim().to_string();
+            }
+        }
+    } else if posicion == "fin_seccion" {
+        if let Some(ls) = linea_seccion {
+            if ls >= 1 && ls <= lines.len() {
+                section_title = lines[ls - 1].trim_start_matches('=').trim().to_string();
+                let mut end_idx = lines.len();
+                for (i, line) in lines.iter().enumerate().skip(ls) {
+                    if line.trim_start().starts_with("= ") {
+                        end_idx = i;
+                        break;
+                    }
+                }
+                insert_idx = Some(end_idx);
             }
         }
     } else if (posicion == "antes_pagina" || posicion == "despues_pagina") && !ancla_texto.is_empty() {

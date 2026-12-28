@@ -1,0 +1,52 @@
+name: CI (Ubuntu y Windows)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Check JS syntax
+        run: node --check ui/app.js
+
+      - name: Install Linux Tauri dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Run cargo check
+        run: cargo check --manifest-path src-tauri/Cargo.toml
+
+      - name: Smoke test EPUB template with Pandoc (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y pandoc
+          printf '# Cap 1\n\nHola.\n\n<div class="kindle-box"><p class="kindle-meta">Nota</p><p>Texto seguro.</p></div>\n' > /tmp/smoke.md
+          pandoc /tmp/smoke.md --from=gfm --to=epub3 --css=plantillas/epub.css --metadata title=Smoke -o /tmp/smoke.epub
+          test -s /tmp/smoke.epub
+

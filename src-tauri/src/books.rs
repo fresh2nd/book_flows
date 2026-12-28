@@ -353,6 +353,39 @@ pub fn build_novela_show_block(book_dir: &Path, meta: &BTreeMap<String, String>)
         "ninguna" => "ninguna",
         _ => "clasica",
     };
+    let cab_izq = match get("cabecera_izq", "autor").as_str() {
+        "titulo" => "titulo",
+        "capitulo" => "capitulo",
+        "personalizado" => "personalizado",
+        "ninguna" => "ninguna",
+        _ => "autor",
+    };
+    let cab_der = match get("cabecera_der", "titulo").as_str() {
+        "autor" => "autor",
+        "capitulo" => "capitulo",
+        "personalizado" => "personalizado",
+        "ninguna" => "ninguna",
+        _ => "titulo",
+    };
+    let cab_estilo = match get("cabecera_estilo", "cursiva").as_str() {
+        "versalitas" => "versalitas",
+        "linea" => "linea",
+        _ => "cursiva",
+    };
+    let salto_cap = match get("salto_capitulo", "impar").as_str() {
+        "siguiente" => "siguiente",
+        _ => "impar",
+    };
+    let pos_folio = match get("posicion_folio", "centro").as_str() {
+        "exterior" => "exterior",
+        "cabecera" => "cabecera",
+        "ninguna" => "ninguna",
+        _ => "centro",
+    };
+    let esp_par = match get("espacio_parrafos", "clasico").as_str() {
+        "moderno" => "moderno",
+        _ => "clasico",
+    };
 
     format!(
         "#show: novela.with(\n\
@@ -376,11 +409,20 @@ pub fn build_novela_show_block(book_dir: &Path, meta: &BTreeMap<String, String>)
          \x20\x20estilo-capitulo: \"{}\",\n\
          \x20\x20separador-escena: \"{}\",\n\
          \x20\x20estilo-cabecera: \"{}\",\n\
+         \x20\x20cabecera-izq: \"{}\",\n\
+         \x20\x20cabecera-der: \"{}\",\n\
+         \x20\x20cabecera-texto-izq: \"{}\",\n\
+         \x20\x20cabecera-texto-der: \"{}\",\n\
+         \x20\x20cabecera-estilo: \"{}\",\n\
+         \x20\x20salto-capitulo: \"{}\",\n\
+         \x20\x20posicion-folio: \"{}\",\n\
+         \x20\x20espacio-parrafos: \"{}\",\n\
          \x20\x20capitular: {},\n\
          \x20\x20mostrar-creditos: {},\n\
          \x20\x20dedicatoria: \"{}\",\n\
          \x20\x20epigrafe: \"{}\",\n\
          \x20\x20agradecimientos: \"{}\",\n\
+         \x20\x20otros-libros: \"{}\",\n\
          \x20\x20biografia-autor: \"{}\",\n\
          )",
         t_str(&get("titulo", &slug)),
@@ -403,11 +445,20 @@ pub fn build_novela_show_block(book_dir: &Path, meta: &BTreeMap<String, String>)
         estilo_cap,
         t_str(&get("separador_escena", "* * *")),
         estilo_cab,
+        cab_izq,
+        cab_der,
+        t_str(&get("cabecera_texto_izq", "")),
+        t_str(&get("cabecera_texto_der", "")),
+        cab_estilo,
+        salto_cap,
+        pos_folio,
+        esp_par,
         if capitular { "true" } else { "false" },
         if mostrar_cred { "true" } else { "false" },
         t_str(&get("dedicatoria", "")),
         t_str(&get("epigrafe", "")),
         t_str(&get("agradecimientos", "")),
+        t_str(&get("otros_libros", "")),
         t_str(&get("biografia_autor", "")),
     )
 }
@@ -421,7 +472,10 @@ pub fn ensure_ilustracion_import(typ_text: &str) -> String {
             .filter(|s| !s.is_empty())
             .collect();
         let mut changed = false;
-        for helper in ["ilustracion", "bocadillo", "postit", "carta", "recorte", "cita"] {
+        for helper in [
+            "ilustracion", "bocadillo", "postit", "carta", "recorte", "cita", "parte",
+            "pagina-centrada", "pagina-blanca", "espacio", "email", "diario", "encajar-capitulo",
+        ] {
             if !imports.iter().any(|s| s == helper) {
                 imports.push(helper.into());
                 changed = true;
@@ -489,7 +543,7 @@ pub fn ensure_main_typ(
                 body_lines.push("#escena".into());
             } else if trimmed.starts_with("<img ") {
                 if let Some(c_src) = re_src.captures(line) {
-                    let fname = c_src[1].split(['/', '\\']).last().unwrap_or("");
+                    let fname = c_src[1].split(['/', '\\']).next_back().unwrap_or("");
                     let src = format!("/libros/{slug}/02_manuscrito/imagenes/{fname}");
                     let pie = re_alt
                         .captures(line)
@@ -503,7 +557,7 @@ pub fn ensure_main_typ(
                 }
             } else if let Some(caps) = re_md_img.captures(trimmed) {
                 let pie = caps[1].trim();
-                let fname = caps[2].trim().split(['/', '\\']).last().unwrap_or("");
+                let fname = caps[2].trim().split(['/', '\\']).next_back().unwrap_or("");
                 let src = format!("/libros/{slug}/02_manuscrito/imagenes/{fname}");
                 if !pie.is_empty() {
                     body_lines.push(format!("#lamina(\"{src}\", pie: [{pie}])"));
@@ -518,7 +572,7 @@ pub fn ensure_main_typ(
     }
 
     let content = format!(
-        "#import \"../../../plantillas/novela.typ\": novela, lamina, ilustracion, escena, bocadillo, postit, carta, recorte, cita\n\n{}\n\n{}\n",
+        "#import \"../../../plantillas/novela.typ\": novela, lamina, ilustracion, escena, bocadillo, postit, carta, recorte, cita, parte, pagina-centrada, pagina-blanca, espacio, email, diario, encajar-capitulo\n\n{}\n\n{}\n",
         build_novela_show_block(book_dir, meta),
         body_lines.join("\n")
     );
@@ -596,7 +650,7 @@ pub fn list_book_structure(book_dir: &Path, meta: &BTreeMap<String, String>) -> 
                 }));
             } else if let Some(caps) = re_im.captures(s) {
                 let kind = if &caps[1] == "lamina" { "Lámina" } else { "Ilustración" };
-                let fname = caps[2].split(['/', '\\']).last().unwrap_or("");
+                let fname = caps[2].split(['/', '\\']).next_back().unwrap_or("");
                 items.push(json!({
                     "tipo": "imagen",
                     "titulo": format!("{kind}: {fname}"),
@@ -670,4 +724,35 @@ pub fn write_galeradas(book_dir: &Path, notes: &[Value]) -> Result<(), String> {
         }
     }
     fs::write(rev_dir.join("galeradas.md"), lines.join("\n") + "\n").map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn escape_typst_prose_escapes_special_chars_only_once() {
+        assert_eq!(escape_typst_prose("Costaba $50 @casa #1 <ok>"), r"Costaba \$50 \@casa \#1 \<ok\>");
+        assert_eq!(escape_typst_prose(r"Ya escapado \$50"), r"Ya escapado \$50");
+    }
+
+    #[test]
+    fn yaml_roundtrip_preserves_unknown_keys() {
+        let mut meta = BTreeMap::new();
+        meta.insert("titulo".into(), "La Brújula de Ceniza".into());
+        meta.insert("clave_futura_personalizada".into(), "valor123".into());
+        let dumped = dump_simple_yaml(&meta);
+        assert!(dumped.contains("clave_futura_personalizada:"));
+        assert!(dumped.contains("valor123"));
+        assert!(dumped.contains("La Brújula de Ceniza"));
+    }
+
+    #[test]
+    fn ensure_ilustracion_import_adds_all_editorial_helpers() {
+        let old = "#import \"../../../plantillas/novela.typ\": novela, lamina, escena\n\n= Cap 1";
+        let updated = ensure_ilustracion_import(old);
+        for helper in ["ilustracion", "bocadillo", "postit", "carta", "recorte", "cita", "parte", "pagina-centrada", "email", "diario", "encajar-capitulo"] {
+            assert!(updated.contains(helper), "Missing helper {helper}");
+        }
+    }
 }

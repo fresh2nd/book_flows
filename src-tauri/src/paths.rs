@@ -332,3 +332,28 @@ pub fn ensure_within_data_dir(paths: &AppPaths, raw_path: &str) -> Result<PathBu
     }
     Ok(target)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn clean_path_strips_windows_extended_prefix() {
+        let p = clean_path(PathBuf::from(r"\\?\C:\Users\Sandra\Documents\MaquetadorEditorial"));
+        assert_eq!(p, PathBuf::from(r"C:\Users\Sandra\Documents\MaquetadorEditorial"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn clean_path_strips_windows_unc_prefix() {
+        let p = clean_path(PathBuf::from(r"\\?\UNC\server\share\libros"));
+        assert_eq!(p, PathBuf::from(r"\\server\share\libros"));
+    }
+
+    #[test]
+    fn clean_path_keeps_unix_paths_intact() {
+        let p = clean_path(PathBuf::from("/home/sandra/Documentos/MaquetadorEditorial"));
+        assert_eq!(p, PathBuf::from("/home/sandra/Documentos/MaquetadorEditorial"));
+    }
+}

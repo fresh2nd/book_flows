@@ -145,6 +145,63 @@ pub fn list_gemini_models(api_key: &str) -> Result<Vec<String>, String> {
     Ok(models)
 }
 
+fn extract_retry_wait(detail: &str, retry_after_header: Option<&str>) -> Option<String> {
+    if let Some(h) = retry_after_header {
+        if let Ok(secs) = h.trim().parse::<u64>() {
+            return Some(format_wait_secs(secs));
+        }
+    }
+    let re_retry_in = Regex::new(r"(?i)retry in\s+(\d+(?:\.\d+)?)\s*s").unwrap();
+    if let Some(c) = re_retry_in.captures(detail) {
+        if let Ok(secs) = c[1].parse::<f64>() {
+            return Some(format_wait_secs(secs.ceil() as u64));
+        }
+    }
+    let re_delay = Regex::new(r#""retryDelay"\s*:\s*"(\d+)s""#).unwrap();
+    if let Some(c) = re_delay.captures(detail) {
+        if let Ok(secs) = c[1].parse::<u64>() {
+            return Some(format_wait_secs(secs));
+        }
+    }
+    None
+}
+
+fn format_wait_secs(secs: u64) -> String {
+    if secs < 60 {
+        format!("{secs} segundos")
+    } else {
+        let mins = secs.div_ceil(60);
+        if mins == 1 { "1 minuto".into() } else { format!("{mins} minutos") }
+    }
+}
+
+fn format_gemini_rate_limit(code: u16, detail: &str, retry_after: Option<&str>, is_image: bool, img_prompt: &str) -> String {
+    let lower = detail.to_lowercase();
+    let is_quota = code == 429 || lower.contains("resource_exhausted") || lower.contains("quota");
+    if is_image && (is_quota || lower.contains("billing") || lower.contains("limit: 0")) {
+        let wait_msg = extract_retry_wait(detail, retry_after)
+            .map(|w| format!(" Podrás volver a intentarlo en aproximadamente {w}."))
+            .unwrap_or_else(|| " Tu plan gratuito de API puede no incluir generación de imágenes o haber alcanzado el límite diario.".into());
+        return format!(
+            "No he podido generar la imagen automáticamente desde la API.{wait_msg}\n\
+             Puedes crearla gratis con Nano Banana en https://gemini.google.com/app usando este texto y luego pegarla aquí con Ctrl+V:\n\
+             «{img_prompt}»"
+        );
+    }
+    if is_quota {
+        let wait_msg = extract_retry_wait(detail, retry_after)
+            .map(|w| format!("Espera aproximadamente {w} y vuelve a intentarlo."))
+            .unwrap_or_else(|| "Espera un minuto y vuelve a intentarlo.".into());
+        return format!("Has alcanzado el límite de peticiones de Gemini por ahora. {wait_msg}");
+    }
+    let snippet: String = detail.chars().take(260).collect();
+    if is_image {
+        format!("No se pudo generar la imagen ({code}): {snippet}")
+    } else {
+        format!("Error Gemini ({code}): {snippet}")
+    }
+}
+
 pub fn call_gemini(api_key: &str, model: &str, prompt: &str) -> Result<String, String> {
     let url = format!(
         "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
@@ -160,8 +217,9 @@ pub fn call_gemini(api_key: &str, model: &str, prompt: &str) -> Result<String, S
     let resp = client.post(&url).json(&body).send().map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
+        let retry_after = resp.headers().get("retry-after").and_then(|v| v.to_str().ok()).map(|s| s.to_string());
         let detail = resp.text().unwrap_or_default();
-        return Err(format!("Error Gemini ({code}): {}", &detail[..detail.len().min(300)]));
+        return Err(format_gemini_rate_limit(code, &detail, retry_after.as_deref(), false, ""));
     }
     let data: Value = resp.json().map_err(|e| e.to_string())?;
     data["candidates"][0]["content"]["parts"][0]["text"]
@@ -353,12 +411,20 @@ fn try_flexible_replace(text: &str, orig: &str, sug: &str) -> Option<String> {
         .iter()
         .map(|w| {
             let cleaned = w.trim_matches(|c| matches!(c, '*' | '_'));
-            let esc = regex::escape(cleaned);
-            if esc.starts_with(r"\-") || esc.starts_with('—') || esc.starts_with('–') {
-                let rest = cleaned.trim_start_matches(|c| matches!(c, '-' | '—' | '–'));
-                format!(r"\\?[*_]*[-—–]\s*{}[*_]*", regex::escape(rest))
+            let core = cleaned.trim_end_matches(|c: char| !c.is_alphanumeric());
+            let tail = &cleaned[core.len()..];
+            let build_part = |s: &str| {
+                if s.starts_with('-') || s.starts_with('—') || s.starts_with('–') {
+                    let rest = s.trim_start_matches(['-', '—', '–']);
+                    format!(r"\\?[*_]*[-—–]\s*{}[*_]*", regex::escape(rest))
+                } else {
+                    format!(r"\\?[*_]*{}[*_]*", regex::escape(s))
+                }
+            };
+            if !core.is_empty() && !tail.is_empty() {
+                format!("{}{}[*_]*", build_part(core), regex::escape(tail))
             } else {
-                format!(r"\\?[*_]*{}[*_]*", esc)
+                build_part(cleaned)
             }
         })
         .collect::<Vec<_>>()
@@ -548,8 +614,9 @@ fn generate_gemini_image(api_key: &str, prompt: &str) -> Result<Vec<u8>, String>
     let resp = client.post(&url).json(&body).send().map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
+        let retry_after = resp.headers().get("retry-after").and_then(|v| v.to_str().ok()).map(|s| s.to_string());
         let detail = resp.text().unwrap_or_default();
-        return Err(format!("Error generando imagen con Gemini ({code}): {}", &detail[..detail.len().min(260)]));
+        return Err(format_gemini_rate_limit(code, &detail, retry_after.as_deref(), true, prompt));
     }
     let data: Value = resp.json().map_err(|e| e.to_string())?;
     if let Some(parts) = data["candidates"][0]["content"]["parts"].as_array() {
@@ -560,6 +627,66 @@ fn generate_gemini_image(api_key: &str, prompt: &str) -> Result<Vec<u8>, String>
         }
     }
     Err("Gemini no devolvió ninguna imagen en la respuesta.".into())
+}
+
+fn escape_newlines_in_json_strings(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 32);
+    let mut in_str = false;
+    let mut escaped = false;
+    for ch in raw.chars() {
+        if in_str {
+            if escaped {
+                out.push(ch);
+                escaped = false;
+            } else if ch == '\\' {
+                out.push(ch);
+                escaped = true;
+            } else if ch == '"' {
+                out.push(ch);
+                in_str = false;
+            } else if ch == '\n' {
+                out.push_str("\\n");
+            } else if ch == '\r' {
+                out.push_str("\\r");
+            } else if ch == '\t' {
+                out.push_str("\\t");
+            } else {
+                out.push(ch);
+            }
+        } else {
+            if ch == '"' {
+                in_str = true;
+            }
+            out.push(ch);
+        }
+    }
+    out
+}
+
+fn parse_chat_json(raw: &str) -> Value {
+    let re_obj = Regex::new(r"(?s)\{.*\}").unwrap();
+    if let Some(m) = re_obj.find(raw) {
+        let slice = m.as_str();
+        if let Ok(v) = serde_json::from_str::<Value>(slice) {
+            return v;
+        }
+        let fixed = escape_newlines_in_json_strings(slice);
+        if let Ok(v) = serde_json::from_str::<Value>(&fixed) {
+            return v;
+        }
+        return json!({
+            "respuesta": "No pude aplicar el cambio esta vez porque la respuesta no tuvo el formato esperado. Prueba a pedírmelo de forma un poco más breve o concreta.",
+            "acciones": []
+        });
+    }
+    let trimmed = raw.trim();
+    if trimmed.starts_with('{') || trimmed.starts_with("```") {
+        return json!({
+            "respuesta": "La respuesta se cortó antes de terminar. Por favor, vuelve a intentarlo o pídemelo de forma un poco más breve.",
+            "acciones": []
+        });
+    }
+    json!({ "respuesta": trimmed, "acciones": [] })
 }
 
 pub fn chat_maquetacion(paths: &AppPaths, book_dir: &Path, mensaje: &str) -> Result<Value, String> {
@@ -607,7 +734,15 @@ pub fn chat_maquetacion(paths: &AppPaths, book_dir: &Path, mensaje: &str) -> Res
              {{\"tipo\": \"generar_imagen\", \"prompt\": \"prompt detallado en inglés estilo grabado editorial\", \"nombre\": \"ilustracion.png\", \"modo\": \"bloque\", \"linea\": 25, \"pie\": \"Pie opcional\"}}\n\
            ]\n\
          }}\n\
-         Si la usuaria solo hace una pregunta o pide ideas, devuelve \"acciones\": [].\n\n\
+         Si la usuaria solo hace una pregunta o pide ideas, devuelve \"acciones\": [].\n\
+         TONO: Habla siempre como una ayudante editorial cercana y clara para una autora no técnica. NUNCA menciones nombres de archivos ni términos técnicos (`main.typ`, `libro.yaml`, Typst, Markdown, código) en el campo `respuesta`.\n\
+         REGLA CLAVE: `main.typ` es EXCLUSIVAMENTE para la edición impresa (PDF); el EPUB se genera aparte desde Markdown. Por tanto, todo lo que añadas en `main.typ` ya queda oculto automáticamente en el EPUB: NUNCA uses condicionales inventados como `#if not epub` ni variables que no existan en Typst.\n\
+         REGLA DE IMÁGENES: NUNCA escribas `#ilustracion(...)` ni `#lamina(...)` con una ruta de imagen inventada o que no exista ya en `main.typ`. Cuando la autora pida generar o crear una imagen nueva (por ejemplo un post-it real dibujado, una ilustración o una nota a mano), usa SIEMPRE la acción `\"tipo\": \"generar_imagen\"`.\n\
+         REGLAS PARA EL `prompt` DE `generar_imagen` (en inglés, pensado para insertar en un libro impreso):\n\
+         - Si es un objeto suelto (post-it, carta, recorte, billete, sello, viñeta): incluye SIEMPRE `transparent PNG background (no checkerboard), isolated object, flat lay top-down view, no table, no desk, no background scene, minimal soft shadow, high-contrast legible Spanish handwriting` (respetando tildes/eñes literales si lleva texto).\n\
+         - Si es una ilustración interior de escena: `editorial black-and-white ink illustration, fine line art, high contrast for paperback printing, vignette fading smoothly into pure white background, no borders, no random text` (salvo que pida color).\n\
+         - Si es un mapa: `vertical 2:3 portrait book map, crisp dark ink lines on pure white or very light parchment, legible labels`.\n\
+         - Si es una lámina a página completa: `vertical 2:3 portrait composition`.\n\n\
          SECCIONES DEL LIBRO:\n{sec_list}\n\n\
          FICHA ACTUAL: {}\n\n\
          EXTRACTO DE main.typ:\n{typ_excerpt}\n\n\
@@ -623,11 +758,7 @@ pub fn chat_maquetacion(paths: &AppPaths, book_dir: &Path, mensaje: &str) -> Res
         call_gemini(key, model, &system_prompt)?
     };
 
-    let re_obj = Regex::new(r"(?s)\{.*\}").unwrap();
-    let parsed: Value = re_obj
-        .find(&raw)
-        .and_then(|m| serde_json::from_str(m.as_str()).ok())
-        .unwrap_or_else(|| json!({ "respuesta": raw.trim(), "acciones": [] }));
+    let parsed: Value = parse_chat_json(&raw);
 
     let respuesta = parsed["respuesta"].as_str().unwrap_or("Listo.").to_string();
     let acciones = parsed["acciones"].as_array().cloned().unwrap_or_default();
@@ -651,12 +782,41 @@ pub fn chat_maquetacion(paths: &AppPaths, book_dir: &Path, mensaje: &str) -> Res
     let mut applied_count = 0usize;
     let mut extra_notes: Vec<String> = Vec::new();
 
+    const VALID_FICHA_KEYS: &[&str] = &[
+        "titulo", "subtitulo", "autor", "idioma", "editorial",
+        "fuente_cuerpo", "tamano_cuerpo", "interlineado", "sangria",
+        "estilo_capitulo", "separador_escena", "estilo_cabecera", "capitular",
+        "cabecera_izq", "cabecera_der", "cabecera_texto_izq", "cabecera_texto_der",
+        "cabecera_estilo", "salto_capitulo", "posicion_folio", "espacio_parrafos",
+        "tema_editorial", "margen_interior", "margen_exterior", "margen_superior",
+        "margen_inferior", "ancho", "alto", "sangrado",
+        "dedicatoria", "epigrafe", "agradecimientos", "otros_libros", "biografia_autor",
+    ];
+    let re_img_ref = Regex::new(r#"#(?:ilustracion|lamina)\(\s*"([^"]+)""#).unwrap();
+    let img_dir_check = book_dir.join("02_manuscrito").join("imagenes");
+    let has_missing_image = |snippet: &str| -> bool {
+        for c in re_img_ref.captures_iter(snippet) {
+            let fname = c[1].split(['/', '\\']).next_back().unwrap_or("").trim();
+            if !fname.is_empty() && !img_dir_check.join(fname).exists() {
+                return true;
+            }
+        }
+        false
+    };
+    let has_forbidden_typst = |snippet: &str| -> bool {
+        let lower = snippet.to_lowercase();
+        lower.contains("#if not epub") || lower.contains("#if epub")
+    };
+
     for acc in &acciones {
         let tipo = acc["tipo"].as_str().unwrap_or("");
         match tipo {
             "ficha" => {
                 if let Some(obj) = acc["cambios"].as_object() {
                     for (k, v) in obj {
+                        if !VALID_FICHA_KEYS.contains(&k.as_str()) {
+                            continue;
+                        }
                         let s = match v {
                             Value::Bool(b) => if *b { "true".into() } else { "false".into() },
                             Value::String(st) => st.clone(),
@@ -671,6 +831,10 @@ pub fn chat_maquetacion(paths: &AppPaths, book_dir: &Path, mensaje: &str) -> Res
             "reemplazar" => {
                 let orig = acc["original"].as_str().unwrap_or("");
                 let rep = acc["reemplazo"].as_str().unwrap_or("");
+                if has_forbidden_typst(rep) || has_missing_image(rep) {
+                    extra_notes.push("Omití un ajuste automático que hacía referencia a una imagen que aún no existe o a una opción no compatible.".into());
+                    continue;
+                }
                 if !orig.is_empty() && !rep.is_empty() && typ_text.contains(orig) {
                     typ_text = typ_text.replacen(orig, rep, 1);
                     typ_changed = true;
@@ -680,6 +844,10 @@ pub fn chat_maquetacion(paths: &AppPaths, book_dir: &Path, mensaje: &str) -> Res
             "insertar_tras_seccion" => {
                 let linea = acc["linea"].as_u64().unwrap_or(0) as usize;
                 let bloque = acc["bloque"].as_str().unwrap_or("").trim();
+                if has_forbidden_typst(bloque) || has_missing_image(bloque) {
+                    extra_notes.push("Omití un bloque automático que hacía referencia a una imagen que aún no existe o a una opción no compatible.".into());
+                    continue;
+                }
                 if linea >= 1 && !bloque.is_empty() {
                     let mut lines: Vec<String> = typ_text.lines().map(|l| l.to_string()).collect();
                     let idx = linea.min(lines.len());
@@ -741,15 +909,40 @@ pub fn chat_maquetacion(paths: &AppPaths, book_dir: &Path, mensaje: &str) -> Res
         let _ = sync_ficha_to_main_typ(book_dir, &meta);
     }
 
-    let comp = if applied_count > 0 {
-        append_changelog(book_dir, &format!("Asistente IA de maquetación: {applied_count} cambio(s) aplicados."));
+    let mut comp = if applied_count > 0 {
         Some(compile_book(paths, book_dir))
     } else {
         None
     };
 
+    // Rollback automático si la compilación del PDF falla para no dejar el libro roto
+    let pdf_failed = comp
+        .as_ref()
+        .and_then(|c| c.get("pdf_ok"))
+        .and_then(|v| v.as_bool())
+        == Some(false);
+    if pdf_failed {
+        let typ_bak = book_dir.join("04_maquetacion").join("main.typ.chat.bak");
+        let yaml_bak = book_dir.join("libro.yaml.chat.bak");
+        if typ_bak.exists() {
+            let _ = fs::copy(&typ_bak, &main_typ);
+            let _ = fs::remove_file(&typ_bak);
+        }
+        if yaml_bak.exists() {
+            let _ = fs::copy(&yaml_bak, book_dir.join("libro.yaml"));
+            let _ = fs::remove_file(&yaml_bak);
+        }
+        applied_count = 0;
+        comp = Some(compile_book(paths, book_dir));
+        extra_notes.push("No pude aplicar ese cambio de forma segura, así que dejé tu libro exactamente como estaba. Prueba a pedírmelo de otra manera.".into());
+    } else if applied_count > 0 {
+        append_changelog(book_dir, &format!("Asistente IA de maquetación: {applied_count} cambio(s) aplicados."));
+    }
+
     let full_reply = if extra_notes.is_empty() {
         respuesta
+    } else if applied_count == 0 && acciones.iter().any(|a| a["tipo"].as_str() == Some("generar_imagen")) {
+        extra_notes.join("\n\n")
     } else {
         format!("{respuesta}\n\n{}", extra_notes.join("\n"))
     };
@@ -780,4 +973,38 @@ pub fn undo_chat_maquetacion(paths: &AppPaths, book_dir: &Path) -> Result<Value,
     append_changelog(book_dir, "Deshecho el último cambio del Asistente IA de maquetación.");
     let comp = compile_book(paths, book_dir);
     Ok(json!({ "ok": true, "compilacion": comp }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_chat_json_handles_unescaped_newlines_and_truncated_json() {
+        let with_nl = "{\n\"respuesta\": \"Listo\",\n\"acciones\": [{\"tipo\": \"reemplazar\", \"original\": \"a\", \"reemplazo\": \"linea1\n\nlinea2\"}]\n}";
+        let parsed = parse_chat_json(with_nl);
+        assert_eq!(parsed["respuesta"], "Listo");
+        assert_eq!(parsed["acciones"].as_array().unwrap().len(), 1);
+
+        let truncated = "{\n\"respuesta\": \"¡Claro que sí! He cambiado";
+        let parsed_trunc = parse_chat_json(truncated);
+        assert!(!parsed_trunc["respuesta"].as_str().unwrap().starts_with('{'));
+        assert!(parsed_trunc["acciones"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn try_flexible_replace_matches_escaped_dashes_and_italics() {
+        let md = "\\-¿Llegas tarde *otra vez*? -preguntó Mateo.";
+        let replaced = try_flexible_replace(md, "-¿Llegas tarde otra vez? -preguntó Mateo.", "—¿Llegas tarde otra vez? —preguntó Mateo.");
+        assert!(replaced.is_some());
+        assert!(replaced.unwrap().starts_with("—¿Llegas tarde"));
+    }
+
+    #[test]
+    fn format_gemini_rate_limit_extracts_wait_and_offers_nano_banana_link() {
+        let msg = format_gemini_rate_limit(429, r#"{"error":{"message":"Quota exceeded. Please retry in 45s."}}"#, None, true, "sticky note");
+        assert!(msg.contains("45 segundos"));
+        assert!(msg.contains("https://gemini.google.com/app"));
+        assert!(msg.contains("«sticky note»"));
+    }
 }

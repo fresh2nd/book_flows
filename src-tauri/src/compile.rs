@@ -376,6 +376,11 @@ pub fn compile_book_target(paths: &AppPaths, book_dir: &Path, target: &str) -> V
                     Ok(out) if out.status.success() => {
                         pdf_ok = true;
                         logs.push(format!("PDF generado: 05_salida/{slug}.pdf"));
+                        let stderr_txt = String::from_utf8_lossy(&out.stderr);
+                        if stderr_txt.contains("unknown font family") {
+                            append_app_log(paths, "WARN", "compile_pdf", stderr_txt.trim());
+                            logs.push("Aviso: falta una fuente tipográfica en este equipo (Typst usó una alternativa).".into());
+                        }
                     }
                     Ok(out) => {
                         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
@@ -410,4 +415,20 @@ pub fn compile_book_target(paths: &AppPaths, book_dir: &Path, target: &str) -> V
         "pdf_ok": pdf_ok,
         "logs": logs,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clean_pandoc_markdown_removes_noisy_escapes_and_nbsp() {
+        let raw = "\\-¿Llegas tarde?\\n\\\"Sí\\\", dijo él.\u{00A0}¡Hola\\!\\\nSiguiente línea.";
+        let cleaned = clean_pandoc_markdown(raw);
+        assert!(!cleaned.contains(r"\-"));
+        assert!(!cleaned.contains(r#"\""#));
+        assert!(!cleaned.contains('\u{00A0}'));
+        assert!(cleaned.contains("-¿Llegas tarde?"));
+        assert!(cleaned.contains("¡Hola!"));
+    }
 }

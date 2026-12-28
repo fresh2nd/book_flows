@@ -184,7 +184,7 @@ fn upload_docx(app: AppHandle, slug: String, filename: String, data_b64: String)
     let p = paths::get_paths(&app);
     let book_dir = paths::safe_book_dir(&p, &slug)?;
     let bytes = B64.decode(data_b64).map_err(|e| e.to_string())?;
-    let fname = filename.split(['/', '\\']).last().unwrap_or("manuscrito.docx").to_string();
+    let fname = filename.split(['/', '\\']).next_back().unwrap_or("manuscrito.docx").to_string();
     let ext = std::path::Path::new(&fname)
         .extension()
         .and_then(|s| s.to_str())
@@ -200,17 +200,25 @@ fn upload_docx(app: AppHandle, slug: String, filename: String, data_b64: String)
 }
 
 #[tauri::command]
-fn import_docx_cmd(app: AppHandle, slug: String) -> Result<Value, String> {
-    let p = paths::get_paths(&app);
-    let book_dir = paths::safe_book_dir(&p, &slug)?;
-    compile::import_docx(&p, &book_dir)
+async fn import_docx_cmd(app: AppHandle, slug: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = paths::get_paths(&app);
+        let book_dir = paths::safe_book_dir(&p, &slug)?;
+        compile::import_docx(&p, &book_dir)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn import_gdocs_cmd(app: AppHandle, slug: String, url: String) -> Result<Value, String> {
-    let p = paths::get_paths(&app);
-    let book_dir = paths::safe_book_dir(&p, &slug)?;
-    compile::import_from_google_docs(&p, &book_dir, &url)
+async fn import_gdocs_cmd(app: AppHandle, slug: String, url: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = paths::get_paths(&app);
+        let book_dir = paths::safe_book_dir(&p, &slug)?;
+        compile::import_from_google_docs(&p, &book_dir, &url)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -241,17 +249,25 @@ fn save_revisiones_cmd(
 }
 
 #[tauri::command]
-fn generar_revision_cmd(app: AppHandle, slug: String, tipo: String) -> Result<Value, String> {
-    let p = paths::get_paths(&app);
-    let book_dir = paths::safe_book_dir(&p, &slug)?;
-    ai::generar_revision(&p, &book_dir, &tipo)
+async fn generar_revision_cmd(app: AppHandle, slug: String, tipo: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = paths::get_paths(&app);
+        let book_dir = paths::safe_book_dir(&p, &slug)?;
+        ai::generar_revision(&p, &book_dir, &tipo)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn aplicar_revisiones_cmd(app: AppHandle, slug: String) -> Result<Value, String> {
-    let p = paths::get_paths(&app);
-    let book_dir = paths::safe_book_dir(&p, &slug)?;
-    ai::aplicar_revisiones(&p, &book_dir)
+async fn aplicar_revisiones_cmd(app: AppHandle, slug: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = paths::get_paths(&app);
+        let book_dir = paths::safe_book_dir(&p, &slug)?;
+        ai::aplicar_revisiones(&p, &book_dir)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -345,7 +361,7 @@ fn upload_portada_cmd(app: AppHandle, slug: String, filename: String, data_b64: 
     }
     let img_dir = book_dir.join("02_manuscrito").join("imagenes");
     fs::create_dir_all(&img_dir).map_err(|e| e.to_string())?;
-    let base = filename.split(['/', '\\']).last().unwrap_or("portada.jpg");
+    let base = filename.split(['/', '\\']).next_back().unwrap_or("portada.jpg");
     let safe_name = images::sanitize_image_filename(&format!("portada-{base}"), &img_dir)?;
     fs::write(img_dir.join(&safe_name), &bytes).map_err(|e| e.to_string())?;
     let mut meta = books::parse_simple_yaml(&book_dir.join("libro.yaml"));
@@ -359,7 +375,7 @@ fn upload_portada_cmd(app: AppHandle, slug: String, filename: String, data_b64: 
 fn delete_image_cmd(app: AppHandle, slug: String, nombre: String) -> Result<Value, String> {
     let p = paths::get_paths(&app);
     let book_dir = paths::safe_book_dir(&p, &slug)?;
-    let fname = nombre.split(['/', '\\']).last().unwrap_or("").trim();
+    let fname = nombre.split(['/', '\\']).next_back().unwrap_or("").trim();
     let img_dir = book_dir.join("02_manuscrito").join("imagenes");
     let target = img_dir.join(fname);
     if fname.is_empty() || !target.is_file() {
@@ -371,10 +387,14 @@ fn delete_image_cmd(app: AppHandle, slug: String, nombre: String) -> Result<Valu
 }
 
 #[tauri::command]
-fn insert_image_cmd(app: AppHandle, slug: String, payload: Value) -> Result<Value, String> {
-    let p = paths::get_paths(&app);
-    let book_dir = paths::safe_book_dir(&p, &slug)?;
-    images::insert_image_into_book(&p, &book_dir, &payload)
+async fn insert_image_cmd(app: AppHandle, slug: String, payload: Value) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = paths::get_paths(&app);
+        let book_dir = paths::safe_book_dir(&p, &slug)?;
+        images::insert_image_into_book(&p, &book_dir, &payload)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -383,7 +403,11 @@ fn save_main_typ_cmd(app: AppHandle, slug: String, contenido: String) -> Result<
     let book_dir = paths::safe_book_dir(&p, &slug)?;
     let maq_dir = book_dir.join("04_maquetacion");
     fs::create_dir_all(&maq_dir).map_err(|e| e.to_string())?;
-    fs::write(maq_dir.join("main.typ"), contenido).map_err(|e| e.to_string())?;
+    let main_typ = maq_dir.join("main.typ");
+    if main_typ.exists() {
+        let _ = fs::copy(&main_typ, maq_dir.join("main.typ.bak"));
+    }
+    fs::write(&main_typ, contenido).map_err(|e| e.to_string())?;
     Ok(json!({ "ok": true }))
 }
 
@@ -398,11 +422,15 @@ fn regenerar_typ_cmd(app: AppHandle, slug: String) -> Result<Value, String> {
 }
 
 #[tauri::command]
-fn compile_book_cmd(app: AppHandle, slug: String, target: Option<String>) -> Result<Value, String> {
-    let p = paths::get_paths(&app);
-    paths::sync_plantillas(&p);
-    let book_dir = paths::safe_book_dir(&p, &slug)?;
-    Ok(compile::compile_book_target(&p, &book_dir, target.as_deref().unwrap_or("all")))
+async fn compile_book_cmd(app: AppHandle, slug: String, target: Option<String>) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = paths::get_paths(&app);
+        paths::sync_plantillas(&p);
+        let book_dir = paths::safe_book_dir(&p, &slug)?;
+        Ok(compile::compile_book_target(&p, &book_dir, target.as_deref().unwrap_or("all")))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -489,7 +517,7 @@ fn read_book_binary(app: AppHandle, slug: String, kind: String, name: Option<Str
         "epub" => book_dir.join("05_salida").join(format!("{slug}.epub")),
         "imagen" => {
             let fname = name.unwrap_or_default();
-            let clean = fname.split(['/', '\\']).last().unwrap_or("").trim();
+            let clean = fname.split(['/', '\\']).next_back().unwrap_or("").trim();
             book_dir.join("02_manuscrito").join("imagenes").join(clean)
         }
         _ => return Err("Tipo de archivo no válido".into()),
@@ -583,56 +611,237 @@ fn get_app_log_cmd(app: AppHandle) -> Value {
 }
 
 #[tauri::command]
-fn insert_block_cmd(
+async fn insert_block_cmd(
     app: AppHandle,
     slug: String,
     snippet: String,
     linea_seccion: Option<usize>,
     epub_snippet: Option<String>,
+    posicion: Option<String>,
+    ancla_texto: Option<String>,
 ) -> Result<Value, String> {
-    let p = paths::get_paths(&app);
-    let book_dir = paths::safe_book_dir(&p, &slug)?;
-    let meta = books::parse_simple_yaml(&book_dir.join("libro.yaml"));
-    let main_typ = books::ensure_main_typ(&book_dir, &meta, false)?;
-    let typ_text = books::ensure_ilustracion_import(&fs::read_to_string(&main_typ).unwrap_or_default());
-    let mut lines: Vec<String> = typ_text.lines().map(|l| l.to_string()).collect();
-    let idx = match linea_seccion {
-        Some(ls) if ls >= 1 && ls <= lines.len() => ls,
-        _ => lines.len(),
-    };
-    lines.insert(idx, format!("\n{}\n", snippet.trim()));
-    fs::write(&main_typ, lines.join("\n") + "\n").map_err(|e| e.to_string())?;
-    let mut target = "pdf";
-    if let Some(es) = epub_snippet.filter(|s| !s.trim().is_empty()) {
-        let custom_epub = book_dir.join("04_maquetacion").join("epub.md");
-        let epub_target = if custom_epub.exists() {
-            custom_epub
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = paths::get_paths(&app);
+        let book_dir = paths::safe_book_dir(&p, &slug)?;
+        let meta = books::parse_simple_yaml(&book_dir.join("libro.yaml"));
+        let main_typ = books::ensure_main_typ(&book_dir, &meta, false)?;
+        let typ_text = books::ensure_ilustracion_import(&fs::read_to_string(&main_typ).unwrap_or_default());
+        let mut lines: Vec<String> = typ_text.lines().map(|l| l.to_string()).collect();
+
+        let pos = posicion.as_deref().unwrap_or("inicio_capitulo");
+        let idx = if (pos == "despues_pagina" || pos == "antes_pagina") && ancla_texto.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false) {
+            if let Some(found) = images::find_anchor_line(&lines, ancla_texto.as_deref().unwrap_or(""), pos == "despues_pagina") {
+                if pos == "antes_pagina" { found } else { (found + 1).min(lines.len()) }
+            } else {
+                match linea_seccion {
+                    Some(ls) if ls >= 1 && ls <= lines.len() => ls,
+                    _ => lines.len(),
+                }
+            }
+        } else if pos == "fin_capitulo" {
+            match linea_seccion {
+                Some(ls) if ls >= 1 && ls <= lines.len() => {
+                    let mut end_idx = lines.len();
+                    for (i, line) in lines.iter().enumerate().skip(ls) {
+                        if line.trim_start().starts_with("= ") {
+                            end_idx = i;
+                            break;
+                        }
+                    }
+                    end_idx
+                }
+                _ => lines.len(),
+            }
+        } else if pos == "final_libro" {
+            lines.len()
         } else {
-            book_dir.join("02_manuscrito").join("manuscrito.md")
+            match linea_seccion {
+                Some(ls) if ls >= 1 && ls <= lines.len() => ls,
+                _ => lines.len(),
+            }
         };
-        if epub_target.exists() {
-            let mut md = fs::read_to_string(&epub_target).unwrap_or_default();
-            md.push_str("\n\n");
-            md.push_str(es.trim());
-            md.push('\n');
-            let _ = fs::write(&epub_target, md);
-            target = "all";
+
+        lines.insert(idx, format!("\n{}\n", snippet.trim()));
+        fs::write(&main_typ, lines.join("\n") + "\n").map_err(|e| e.to_string())?;
+        let mut target = "pdf";
+        if let Some(es) = epub_snippet.filter(|s| !s.trim().is_empty()) {
+            let custom_epub = book_dir.join("04_maquetacion").join("epub.md");
+            let epub_target = if custom_epub.exists() {
+                custom_epub
+            } else {
+                book_dir.join("02_manuscrito").join("manuscrito.md")
+            };
+            if epub_target.exists() {
+                let mut md = fs::read_to_string(&epub_target).unwrap_or_default();
+                md.push_str("\n\n");
+                md.push_str(es.trim());
+                md.push('\n');
+                let _ = fs::write(&epub_target, md);
+                target = "all";
+            }
         }
-    }
-    books::append_changelog(&book_dir, if target == "all" {
-        "Insertado bloque editorial en Papel y Digital (adaptado a Kindle)."
-    } else {
-        "Insertado bloque editorial (Solo papel)."
-    });
-    let comp = compile::compile_book_target(&p, &book_dir, target);
-    Ok(json!({ "ok": true, "compilacion": comp }))
+        books::append_changelog(&book_dir, if target == "all" {
+            "Insertado bloque editorial en Papel y Digital (adaptado a Kindle)."
+        } else {
+            "Insertado bloque editorial (Solo papel)."
+        });
+        let comp = compile::compile_book_target(&p, &book_dir, target);
+        Ok(json!({ "ok": true, "compilacion": comp }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn chat_maquetacion_cmd(app: AppHandle, slug: String, mensaje: String) -> Result<Value, String> {
-    let p = paths::get_paths(&app);
-    let book_dir = paths::safe_book_dir(&p, &slug)?;
-    ai::chat_maquetacion(&p, &book_dir, &mensaje)
+async fn tighten_chapter_cmd(app: AppHandle, slug: String, linea_seccion: usize) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = paths::get_paths(&app);
+        let book_dir = paths::safe_book_dir(&p, &slug)?;
+        let meta = books::parse_simple_yaml(&book_dir.join("libro.yaml"));
+        let main_typ = books::ensure_main_typ(&book_dir, &meta, false)?;
+        let typ_text = books::ensure_ilustracion_import(&fs::read_to_string(&main_typ).unwrap_or_default());
+        let mut lines: Vec<String> = typ_text.lines().map(|l| l.to_string()).collect();
+        if linea_seccion < 1 || linea_seccion > lines.len() {
+            return Err("Capítulo no encontrado en main.typ.".into());
+        }
+        let start = linea_seccion; // línea siguiente al título `= Capítulo`
+        let mut end = lines.len();
+        for (i, line) in lines.iter().enumerate().skip(start) {
+            if line.trim_start().starts_with("= ") {
+                end = i;
+                break;
+            }
+        }
+        let slice_txt = lines[start..end].join("\n");
+        
+        let toggled_off = if slice_txt.trim_start().starts_with("#encajar-capitulo[") {
+            // Quitar ajuste si ya estaba aplicado
+            let trimmed = slice_txt.trim();
+            let inner = trimmed
+                .strip_prefix("#encajar-capitulo[")
+                .and_then(|s| s.strip_suffix(']'))
+                .unwrap_or(trimmed);
+            let replacement: Vec<String> = inner.lines().map(|l| l.to_string()).collect();
+            lines.splice(start..end, replacement);
+            true
+        } else {
+            let mut wrapped = Vec::with_capacity(end - start + 2);
+            wrapped.push("#encajar-capitulo[".into());
+            wrapped.extend(lines[start..end].iter().cloned());
+            wrapped.push("]".into());
+            lines.splice(start..end, wrapped);
+            false
+        };
+        fs::write(&main_typ, lines.join("\n") + "\n").map_err(|e| e.to_string())?;
+        let comp = compile::compile_book_target(&p, &book_dir, "pdf");
+        Ok(json!({ "ok": true, "activado": !toggled_off, "compilacion": comp }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn update_image_in_typ_cmd(
+    app: AppHandle,
+    slug: String,
+    nombre: String,
+    modo: String,
+    ancho: String,
+    sangre: bool,
+    pie: String,
+) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = paths::get_paths(&app);
+        let book_dir = paths::safe_book_dir(&p, &slug)?;
+        let meta = books::parse_simple_yaml(&book_dir.join("libro.yaml"));
+        let main_typ = books::ensure_main_typ(&book_dir, &meta, false)?;
+        let typ_text = books::ensure_ilustracion_import(&fs::read_to_string(&main_typ).unwrap_or_default());
+        let src = format!("/libros/{slug}/02_manuscrito/imagenes/{nombre}");
+        let pie_esc = pie.trim().replace('\\', "\\\\").replace('[', "\\[").replace(']', "\\]");
+        let new_call = if modo == "bloque" {
+            if !pie_esc.is_empty() {
+                format!("#ilustracion(\"{src}\", ancho: {ancho}, pie: [{pie_esc}])")
+            } else {
+                format!("#ilustracion(\"{src}\", ancho: {ancho})")
+            }
+        } else if sangre {
+            format!("#lamina(\"{src}\", sangre: true)")
+        } else if !pie_esc.is_empty() {
+            format!("#lamina(\"{src}\", pie: [{pie_esc}])")
+        } else {
+            format!("#lamina(\"{src}\")")
+        };
+        let pat = format!(r#"#(?:lamina|ilustracion)\([^)\n]*{}[^)\n]*\)"#, regex::escape(&nombre));
+        let re = Regex::new(&pat).map_err(|e| e.to_string())?;
+        if !re.is_match(&typ_text) {
+            return Err("Esta imagen aún no está insertada en el libro. Usa «Insertar» primero.".into());
+        }
+        let updated = re.replace(&typ_text, regex::NoExpand(&new_call)).into_owned();
+        fs::write(&main_typ, updated).map_err(|e| e.to_string())?;
+        let comp = compile::compile_book_target(&p, &book_dir, "pdf");
+        Ok(json!({ "ok": true, "compilacion": comp }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn remove_line_from_typ_cmd(app: AppHandle, slug: String, linea: Option<usize>, nombre_imagen: Option<String>) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = paths::get_paths(&app);
+        let book_dir = paths::safe_book_dir(&p, &slug)?;
+        let main_typ = book_dir.join("04_maquetacion").join("main.typ");
+        let typ_text = fs::read_to_string(&main_typ).map_err(|_| "No existe 04_maquetacion/main.typ.".to_string())?;
+        let _ = fs::copy(&main_typ, book_dir.join("04_maquetacion").join("main.typ.bak"));
+        let mut lines: Vec<String> = typ_text.lines().map(|l| l.to_string()).collect();
+
+        let target_idx = if let Some(l) = linea {
+            if l >= 1 && l <= lines.len() { Some(l - 1) } else { None }
+        } else if let Some(ref nom) = nombre_imagen {
+            lines.iter().position(|line| (line.contains("#lamina(") || line.contains("#ilustracion(")) && line.contains(nom.as_str()))
+        } else {
+            None
+        };
+
+        let Some(start) = target_idx else {
+            return Err("No se encontró ese elemento en el libro.".into());
+        };
+
+        let mut end = start + 1;
+        let first = lines[start].trim();
+        let opens = first.matches('[').count();
+        let closes = first.matches(']').count();
+        if opens > closes {
+            let mut depth = opens - closes;
+            for (i, line) in lines.iter().enumerate().skip(start + 1) {
+                depth += line.matches('[').count();
+                depth = depth.saturating_sub(line.matches(']').count());
+                end = i + 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+        }
+
+        lines.drain(start..end);
+        fs::write(&main_typ, lines.join("\n") + "\n").map_err(|e| e.to_string())?;
+        books::append_changelog(&book_dir, "Eliminado elemento o imagen de la maquetación (backup en main.typ.bak).");
+        let comp = compile::compile_book_target(&p, &book_dir, "pdf");
+        Ok(json!({ "ok": true, "compilacion": comp }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn chat_maquetacion_cmd(app: AppHandle, slug: String, mensaje: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = paths::get_paths(&app);
+        let book_dir = paths::safe_book_dir(&p, &slug)?;
+        ai::chat_maquetacion(&p, &book_dir, &mensaje)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -742,6 +951,9 @@ pub fn run() {
             chat_maquetacion_cmd,
             undo_chat_maquetacion_cmd,
             insert_block_cmd,
+            tighten_chapter_cmd,
+            update_image_in_typ_cmd,
+            remove_line_from_typ_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Maquetia");

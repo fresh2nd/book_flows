@@ -36,6 +36,8 @@ Eres un asistente especializado en **maquetación editorial de novelas autopubli
 5. **Seguridad y cambios globales**:
    - Nunca tocar `01_original/` ni subir secretos (`config.local.json`, `cloudflare-worker/.env.local`, `~/.tauri/maquetia.key`).
    - Pedir confirmación explícita antes de modificar plantillas globales (`plantillas/`), desplegar en servidores o hacer push/tag.
+6. **Guía de estilos y UX/UI**:
+   - Seguir siempre `DESIGN_SYSTEM.md` (tokens CSS para los 3 temas, tipografía `Inter`/`Newsreader`, cero `confirm()`/`alert()` nativos, comandos pesados en `spawn_blocking` y tono no técnico para la autora).
 
 ---
 

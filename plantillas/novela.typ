@@ -24,15 +24,43 @@
   estilo-capitulo: "clasico",
   separador-escena: "* * *",
   estilo-cabecera: "clasica",
+  cabecera-izq: "autor",
+  cabecera-der: "titulo",
+  cabecera-texto-izq: "",
+  cabecera-texto-der: "",
+  cabecera-estilo: "cursiva",
+  salto-capitulo: "impar",
+  posicion-folio: "centro",
+  espacio-parrafos: "clasico",
   capitular: false,
   mostrar-creditos: true,
   dedicatoria: "",
   epigrafe: "",
   agradecimientos: "",
+  otros-libros: "",
   biografia-autor: "",
   body,
 ) = {
   _escena-state.update(separador-escena)
+
+  let _cap-actual() = {
+    let hs = query(selector(heading.where(level: 1)).before(here()))
+    if hs.len() > 0 { hs.last().body } else { [] }
+  }
+  let _resolver-cab(modo, custom) = {
+    if modo == "autor" { [#autor] }
+    else if modo == "titulo" { [#titulo] }
+    else if modo == "capitulo" { _cap-actual() }
+    else if modo == "personalizado" { [#custom] }
+    else { none }
+  }
+  let _formatear-cab(contenido) = {
+    if cabecera-estilo == "versalitas" {
+      text(size: 8pt, tracking: 0.08em, fill: luma(85))[#smallcaps(contenido)]
+    } else {
+      text(size: 8.5pt, style: "italic", fill: luma(90))[#contenido]
+    }
+  }
 
   set document(title: titulo, author: autor)
   set text(
@@ -53,25 +81,41 @@
       bottom: margen-inferior + sangrado,
     ),
     header: context {
-      if estilo-cabecera != "clasica" { return }
+      if estilo-cabecera == "ninguna" and posicion-folio != "cabecera" { return }
       let p = counter(page).get().first()
       let headings = query(heading.where(level: 1)).filter(h => h.location().page() == here().page())
-      if p > 1 and headings.len() == 0 {
-        set text(size: 8.5pt, style: "italic", fill: luma(90))
-        if calc.even(p) {
-          align(left)[#autor]
-        } else {
-          align(right)[#titulo]
+      if p > 0 and headings.len() == 0 {
+        let es-par = calc.even(p)
+        let txt-cab = if estilo-cabecera == "clasica" {
+          if es-par { _resolver-cab(cabecera-izq, cabecera-texto-izq) }
+          else { _resolver-cab(cabecera-der, cabecera-texto-der) }
+        } else { none }
+        let num = if posicion-folio == "cabecera" { text(size: 8.5pt, fill: luma(80))[#counter(page).display()] } else { none }
+        if txt-cab != none or num != none {
+          let row = if es-par {
+            if num != none and txt-cab != none { [#num #h(1fr) #_formatear-cab(txt-cab)] }
+            else if num != none { align(left)[#num] }
+            else { align(left)[#_formatear-cab(txt-cab)] }
+          } else {
+            if num != none and txt-cab != none { [#_formatear-cab(txt-cab) #h(1fr) #num] }
+            else if num != none { align(right)[#num] }
+            else { align(right)[#_formatear-cab(txt-cab)] }
+          }
+          if cabecera-estilo == "linea" and txt-cab != none {
+            stack(spacing: 4pt, row, line(length: 100%, stroke: 0.35pt + luma(185)))
+          } else {
+            row
+          }
         }
       }
     },
     footer: context {
-      if estilo-cabecera == "ninguna" { return }
+      if estilo-cabecera == "ninguna" or posicion-folio == "ninguna" or posicion-folio == "cabecera" { return }
       let p = counter(page).get().first()
       let headings = query(heading.where(level: 1)).filter(h => h.location().page() == here().page())
       if p > 0 and headings.len() == 0 {
         set text(size: 9pt, fill: luma(80))
-        if estilo-cabecera == "minimalista" {
+        if posicion-folio == "exterior" or estilo-cabecera == "minimalista" {
           if calc.even(p) {
             align(left)[#counter(page).display()]
           } else {
@@ -88,11 +132,16 @@
   set par(
     justify: true,
     leading: interlineado,
+    spacing: if espacio-parrafos == "moderno" { interlineado + 0.45em } else { interlineado },
     first-line-indent: sangria,
   )
 
   show heading.where(level: 1): it => {
-    pagebreak(to: "odd", weak: true)
+    if salto-capitulo == "siguiente" {
+      pagebreak(weak: true)
+    } else {
+      pagebreak(to: "odd", weak: true)
+    }
     if estilo-capitulo == "minimalista" {
       v(2.6cm)
       align(left)[
@@ -114,6 +163,8 @@
     } else if estilo-capitulo == "romantica" {
       v(3.0cm)
       align(center)[
+        #text(size: 10pt, fill: luma(125))[♥]
+        #v(0.28cm)
         #text(size: 19pt, style: "italic", weight: "regular")[#it.body]
         #v(0.35cm)
         #line(length: 2.6cm, stroke: 0.45pt + luma(150))
@@ -226,11 +277,135 @@
     agradecimientos
   }
 
+  // Otros libros de la autora / Orden de la saga (opcional)
+  if otros-libros != "" {
+    pagebreak(to: "odd", weak: true)
+    page(header: none, footer: none)[
+      #v(22%)
+      #align(center)[
+        #text(size: 13pt, weight: "semibold", tracking: 0.06em)[Otros libros de #autor]
+        #v(0.5cm)
+        #line(length: 2.8cm, stroke: 0.45pt + luma(145))
+        #v(0.8cm)
+        #set par(justify: false, first-line-indent: 0pt, leading: 1.1em)
+        #set text(size: 10.5pt)
+        #otros-libros
+      ]
+    ]
+  }
+
   // Biografía opcional al final
   if biografia-autor != "" {
     heading(level: 1, outlined: false)[Biografía]
     biografia-autor
   }
+}
+
+// Portadilla de Parte / Acto (página dedicada centrada)
+#let parte(numero: "PARTE I", titulo: "") = {
+  pagebreak(to: "odd", weak: true)
+  page(header: none, footer: none)[
+    #align(center + horizon)[
+      #text(size: 10pt, tracking: 0.22em, fill: luma(100))[#upper(numero)]
+      #if titulo != "" [
+        #v(0.6cm)
+        #text(size: 22pt, style: "italic", weight: "regular")[#titulo]
+      ]
+      #v(0.7cm)
+      #line(length: 3.2cm, stroke: 0.5pt + luma(140))
+    ]
+  ]
+}
+
+// Página especial centrada verticalmente (sin cabecera ni folio por defecto)
+#let pagina-centrada(sin-cabecera: true, body) = {
+  pagebreak(weak: true)
+  if sin-cabecera {
+    page(header: none, footer: none)[
+      #align(center + horizon)[
+        #block(width: 82%)[
+          #set par(justify: false, first-line-indent: 0pt)
+          #body
+        ]
+      ]
+    ]
+  } else {
+    align(center + horizon)[
+      #block(width: 82%)[
+        #set par(justify: false, first-line-indent: 0pt)
+        #body
+      ]
+    ]
+    pagebreak(weak: true)
+  }
+}
+
+// Página en blanco intencionada (cortesía)
+#let pagina-blanca() = {
+  pagebreak(weak: true)
+  page(header: none, footer: none)[]
+}
+
+// Espaciador vertical rápido (+ Aire)
+#let espacio(tamano: "mediano") = {
+  if tamano == "pequeno" { v(0.8cm) }
+  else if tamano == "grande" { v(3.2cm) }
+  else { v(1.8cm) }
+}
+
+// Bloque de Correo electrónico / Pantalla
+#let email(de: "", para: "", asunto: "", fecha: "", body) = {
+  v(0.6em)
+  block(
+    width: 100%,
+    inset: (x: 11pt, y: 9pt),
+    stroke: 0.5pt + luma(175),
+    fill: luma(249),
+    radius: 3pt,
+    breakable: true,
+  )[
+    #set par(justify: false, first-line-indent: 0pt, leading: 0.65em)
+    #if de != "" or para != "" or asunto != "" or fecha != "" [
+      #set text(size: 8.5pt, fill: luma(75))
+      #if de != "" [*De:* #de \ ]
+      #if para != "" [*Para:* #para \ ]
+      #if asunto != "" [*Asunto:* #asunto \ ]
+      #if fecha != "" [*Fecha:* #fecha \ ]
+      #v(0.25em)
+      #line(length: 100%, stroke: 0.35pt + luma(200))
+      #v(0.35em)
+    ]
+    #set text(size: 9.5pt)
+    #body
+  ]
+  v(0.6em)
+}
+
+// Bloque de Diario personal
+#let diario(fecha: "", body) = {
+  v(0.6em)
+  block(
+    width: 96%,
+    inset: (left: 11pt, right: 6pt, y: 4pt),
+    stroke: (left: 1.2pt + luma(145)),
+    breakable: true,
+  )[
+    #set par(justify: true, first-line-indent: 0pt, leading: 0.72em)
+    #if fecha != "" [
+      #text(size: 9pt, weight: "semibold", tracking: 0.04em, fill: luma(90))[#fecha]
+      #v(0.3em)
+    ]
+    #set text(style: "italic", size: 10pt)
+    #body
+  ]
+  v(0.6em)
+}
+
+// Ajuste fino para absorber 2-3 líneas sueltas al final de un capítulo
+#let encajar-capitulo(body) = {
+  set text(tracking: -0.014em)
+  set par(leading: 0.62em)
+  body
 }
 
 // Helper para mapas o ilustraciones a página completa (con opción a sangre completa)

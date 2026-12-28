@@ -358,12 +358,69 @@
                 <div class="preset-head" style="margin-top:8px">
                   <span class="mono-meta">Cabeceras y numeración</span>
                   <div class="seg-group" id="preset-cabecera">
-                    <button type="button" class="seg-btn active" data-cab="clasica">Clásica</button>
-                    <button type="button" class="seg-btn" data-cab="minimalista">Minimalista</button>
+                    <button type="button" class="seg-btn active" data-cab="clasica">Con cabeceras</button>
+                    <button type="button" class="seg-btn" data-cab="minimalista">Solo números</button>
                     <button type="button" class="seg-btn" data-cab="ninguna">Sin cabeceras</button>
                   </div>
                 </div>
-                <label class="checkbox-row" style="margin-top:10px">
+                <div id="cabeceras-custom-box" style="margin-top:10px;padding:10px 12px;border:1px solid var(--hairline);border-radius:var(--radius-sm);background:var(--surface)">
+                  <div class="field-row" style="gap:10px;margin-bottom:8px">
+                    <div class="field" style="margin-bottom:0">
+                      <label for="f-cab-izq">Página izquierda (par)</label>
+                      <select id="f-cab-izq">
+                        <option value="autor">Autora / Autor</option>
+                        <option value="titulo">Título del libro</option>
+                        <option value="capitulo">Capítulo actual</option>
+                        <option value="personalizado">Texto personalizado</option>
+                        <option value="ninguna">Vacío</option>
+                      </select>
+                      <input id="f-cab-txt-izq" type="text" class="hidden" style="margin-top:6px" placeholder="Ej. Saga de los Faros" />
+                    </div>
+                    <div class="field" style="margin-bottom:0">
+                      <label for="f-cab-der">Página derecha (impar)</label>
+                      <select id="f-cab-der">
+                        <option value="titulo">Título del libro</option>
+                        <option value="autor">Autora / Autor</option>
+                        <option value="capitulo">Capítulo actual</option>
+                        <option value="personalizado">Texto personalizado</option>
+                        <option value="ninguna">Vacío</option>
+                      </select>
+                      <input id="f-cab-txt-der" type="text" class="hidden" style="margin-top:6px" placeholder="Ej. Libro I" />
+                    </div>
+                  </div>
+                  <div class="preset-head" style="margin-top:6px">
+                    <span class="mono-meta">Estilo de cabecera</span>
+                    <div class="seg-group" id="preset-cab-estilo">
+                      <button type="button" class="seg-btn active" data-cstyle="cursiva">Cursiva</button>
+                      <button type="button" class="seg-btn" data-cstyle="versalitas">Versalitas</button>
+                      <button type="button" class="seg-btn" data-cstyle="linea">Con línea</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="preset-head" style="margin-top:10px">
+                  <span class="mono-meta">Posición del número de página</span>
+                  <div class="seg-group" id="preset-folio">
+                    <button type="button" class="seg-btn active" data-folio="centro">Centro abajo</button>
+                    <button type="button" class="seg-btn" data-folio="exterior">Esquinas</button>
+                    <button type="button" class="seg-btn" data-folio="cabecera">Arriba</button>
+                    <button type="button" class="seg-btn" data-folio="ninguna">Ocultar</button>
+                  </div>
+                </div>
+                <div class="preset-head" style="margin-top:10px">
+                  <span class="mono-meta">Inicio de cada capítulo</span>
+                  <div class="seg-group" id="preset-salto-cap">
+                    <button type="button" class="seg-btn active" data-salto="impar">Página derecha</button>
+                    <button type="button" class="seg-btn" data-salto="siguiente">Siguiente página (KDP)</button>
+                  </div>
+                </div>
+                <div class="preset-head" style="margin-top:10px">
+                  <span class="mono-meta">Espaciado entre párrafos</span>
+                  <div class="seg-group" id="preset-esp-par">
+                    <button type="button" class="seg-btn active" data-esppar="clasico">Clásico (pegado)</button>
+                    <button type="button" class="seg-btn" data-esppar="moderno">Moderno (aireado)</button>
+                  </div>
+                </div>
+                <label class="checkbox-row" style="margin-top:12px">
                   <input id="f-capitular" type="checkbox" class="rev-check" />
                   <span>Añadir ornamento de apertura tras cada título de capítulo</span>
                 </label>
@@ -415,6 +472,10 @@
                 <div class="field">
                   <label for="f-agradecimientos">Agradecimientos (final)</label>
                   <textarea id="f-agradecimientos" class="field-textarea" rows="2" placeholder="Texto opcional al final del libro"></textarea>
+                </div>
+                <div class="field">
+                  <label for="f-otros-libros">Otros libros de la autora / Orden de la saga</label>
+                  <textarea id="f-otros-libros" class="field-textarea" rows="3" placeholder="Saga de los Faros:\n1. La Brújula de Ceniza\n2. El Faro de Cristal"></textarea>
                 </div>
                 <div class="field" style="margin-bottom:0">
                   <label for="f-biografia">Biografía (final del libro)</label>
@@ -615,6 +676,7 @@
             <h1 class="display-lg">Diseño, capítulos e ilustraciones</h1>
           </div>
           <div class="header-actions">
+            <button id="btn-toggle-inspector" class="btn btn-outline btn-sm" title="Mostrar u ocultar el Inspector de página">Inspector</button>
             <button id="btn-sync-from-md-top" class="btn btn-outline btn-sm" title="Regenerar main.typ desde el texto actual de 01 Manuscrito">Sincronizar manuscrito</button>
             <button id="btn-open-block-maq" class="btn btn-outline">+ Bloque</button>
             <button id="btn-save-typ" class="btn btn-ink hidden" disabled>Guardar y actualizar vista</button>
@@ -622,7 +684,7 @@
           </div>
         </header>
 
-        <div class="maq-grid">
+        <div id="maq-grid" class="maq-grid">
           <!-- Panel izquierdo con pestañas Capítulos | Ilustraciones -->
           <aside class="maq-sidebar">
             <div class="seg-group" id="maq-side-tabs" style="width:100%">
@@ -705,6 +767,65 @@
               <textarea id="epub-md-editor" class="ms-editor" spellcheck="true" placeholder="Aquí puedes retocar la versión digital (EPUB/Kindle) de forma independiente sin tocar el PDF en papel..."></textarea>
             </div>
           </div>
+
+          <!-- Panel derecho: Inspector editorial contextual (Alternativa 3) -->
+          <aside id="maq-inspector" class="maq-inspector">
+            <div class="insp-card" id="insp-chapter-box">
+              <div class="mono-label accent">Capítulo seleccionado</div>
+              <div id="insp-ch-name" class="insp-title">Haz clic en un capítulo a la izquierda</div>
+              <div class="insp-btn-col">
+                <button type="button" id="btn-insp-tighten" class="btn btn-outline btn-sm btn-full" disabled title="Reduce mínimamente el interlineado/tracking de este capítulo para absorber 2–3 líneas sueltas">Encajar en 1 pág. menos</button>
+                <button type="button" id="btn-insp-ch-img" class="btn btn-outline btn-sm btn-full" disabled>+ Imagen en este capítulo</button>
+                <button type="button" id="btn-insp-ch-blk" class="btn btn-outline btn-sm btn-full" disabled>+ Bloque en este capítulo</button>
+              </div>
+            </div>
+
+            <div class="insp-card hidden" id="insp-img-box">
+              <div class="mono-label accent">Imagen seleccionada</div>
+              <div id="insp-img-name" class="insp-title">—</div>
+              <div class="seg-group seg-wrap" id="insp-img-size-group" style="width:100%;margin-bottom:8px">
+                <button type="button" class="seg-btn" data-imode="bloque" data-iw="50%">50%</button>
+                <button type="button" class="seg-btn" data-imode="bloque" data-iw="70%">70%</button>
+                <button type="button" class="seg-btn active" data-imode="bloque" data-iw="85%">85%</button>
+                <button type="button" class="seg-btn" data-imode="lamina" data-iw="100%">Lámina</button>
+                <button type="button" class="seg-btn" data-imode="sangre" data-iw="100%">Sangre</button>
+              </div>
+              <input id="insp-img-pie" type="text" placeholder="Pie de foto (opcional)" style="width:100%;height:32px;padding:0 10px;border:1px solid var(--hairline);border-radius:var(--radius-sm);background:var(--canvas);color:var(--ink);font-size:12px;margin-bottom:8px" />
+              <div class="insp-btn-col">
+                <button type="button" id="btn-insp-img-apply" class="btn btn-vermilion btn-sm btn-full">Actualizar imagen en PDF</button>
+                <button type="button" id="btn-insp-img-remove" class="btn btn-outline btn-sm btn-full" title="Quitar esta imagen del libro (conserva el archivo en la galería)">Quitar del libro</button>
+              </div>
+            </div>
+
+            <div class="insp-card">
+              <div class="mono-label accent" style="margin-bottom:8px">Acciones de página</div>
+              <div class="field" style="margin-bottom:10px">
+                <label for="insp-page-pos" style="font-size:11px">Dónde insertar</label>
+                <select id="insp-page-pos" class="full-select" style="height:30px;font-size:12px">
+                  <option value="despues_pagina">Al final de la página actual</option>
+                  <option value="antes_pagina">Al inicio de la página actual</option>
+                  <option value="tras_parrafo">Después de un párrafo concreto…</option>
+                  <option value="inicio_capitulo">Inicio del capítulo seleccionado</option>
+                  <option value="fin_capitulo">Final del capítulo seleccionado</option>
+                  <option value="final_libro">Al final del libro</option>
+                </select>
+                <select id="insp-para-select" class="full-select hidden" style="margin-top:6px;height:30px;font-size:12px" title="Elige el párrafo tras el que insertar"></select>
+              </div>
+              <div class="insp-btn-col">
+                <button type="button" class="btn btn-outline btn-sm btn-full" data-quick-blk="pagina_centrada">Página centrada (sin cabecera)</button>
+                <button type="button" class="btn btn-outline btn-sm btn-full" data-quick-blk="email">Insertar Email / Pantalla</button>
+                <button type="button" class="btn btn-outline btn-sm btn-full" data-quick-blk="diario">Insertar Diario personal</button>
+                <button type="button" class="btn btn-outline btn-sm btn-full" data-quick-snip="#pagebreak()">+ Salto de página</button>
+                <button type="button" class="btn btn-outline btn-sm btn-full" data-quick-snip="#pagina-blanca()">+ Página en blanco</button>
+              </div>
+              <div class="mono-meta" style="margin:10px 0 6px">+ Aire vertical en capítulo</div>
+              <div class="seg-group" style="width:100%">
+                <button type="button" class="seg-btn" style="flex:1" data-quick-snip='#espacio(tamano: "pequeno")'>Pequeño</button>
+                <button type="button" class="seg-btn" style="flex:1" data-quick-snip='#espacio(tamano: "mediano")'>Mediano</button>
+                <button type="button" class="seg-btn" style="flex:1" data-quick-snip='#espacio(tamano: "grande")'>Grande</button>
+              </div>
+            </div>
+          </aside>
         </div>
       </section>
 
@@ -718,10 +839,15 @@
                 <button id="btn-open-block-gal" class="btn btn-outline btn-sm" title="Insertar Bocadillo, Post-it, Carta, Recorte o Cita en 1 clic">+ Bloque</button>
                 <button id="btn-galeradas-insert-img" class="btn btn-ink btn-sm" title="Subir e insertar una imagen en la página actual">+ Imagen</button>
                 <button id="btn-compile-galeradas" class="btn btn-vermilion btn-sm" title="Ctrl+G">Actualizar PDF y EPUB</button>
-                <button id="btn-export-pdf" class="btn btn-outline btn-sm hidden" title="Guardar una copia del PDF donde quieras">Exportar PDF…</button>
-                <button id="btn-export-epub" class="btn btn-outline btn-sm hidden" title="Guardar una copia del EPUB donde quieras">Exportar EPUB…</button>
-                <button id="btn-open-pdf-ext" class="btn btn-outline btn-sm hidden" title="Abrir PDF en tu visor predeterminado">Abrir PDF</button>
-                <button id="btn-open-out-folder" class="btn btn-outline btn-sm" title="Abrir carpeta con el PDF y EPUB generados">Abrir carpeta</button>
+                <div class="export-dropdown" id="gal-export-dropdown">
+                  <button type="button" id="btn-gal-export-menu" class="btn btn-outline btn-sm">Exportar ▾</button>
+                  <div id="gal-export-menu" class="export-menu hidden">
+                    <button type="button" id="btn-export-pdf" class="export-menu-item hidden">Exportar PDF…</button>
+                    <button type="button" id="btn-export-epub" class="export-menu-item hidden">Exportar EPUB…</button>
+                    <button type="button" id="btn-open-pdf-ext" class="export-menu-item hidden">Abrir PDF externo</button>
+                    <button type="button" id="btn-open-out-folder" class="export-menu-item">Abrir carpeta de salida</button>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -872,7 +998,7 @@
 
       <div id="ins-position-wrap" class="field">
         <label>Dónde insertarla</label>
-        <div class="preset-grid cols-3" id="ins-pos-grid">
+        <div class="preset-grid cols-2" id="ins-pos-grid">
           <button type="button" class="preset-card" data-pos="antes_pagina">
             <strong>Antes de pág.</strong><span id="ins-pos-before-lbl">Inicio de página</span>
           </button>
@@ -880,7 +1006,10 @@
             <strong>Después de pág.</strong><span id="ins-pos-after-lbl">Final de página</span>
           </button>
           <button type="button" class="preset-card" data-pos="tras_seccion">
-            <strong>Tras capítulo</strong><span>Elegir sección</span>
+            <strong>Inicio de capítulo</strong><span>Debajo del título</span>
+          </button>
+          <button type="button" class="preset-card" data-pos="fin_seccion">
+            <strong>Final de capítulo</strong><span>Al terminar el capítulo</span>
           </button>
         </div>
         <div id="ins-section-row" class="hidden" style="margin-top:10px">
@@ -1101,6 +1230,18 @@
           <button type="button" class="preset-card" data-btype="cita">
             <strong>Cita</strong><span>Texto destacado</span>
           </button>
+          <button type="button" class="preset-card" data-btype="parte">
+            <strong>Portadilla Parte</strong><span>Acto / Parte I</span>
+          </button>
+          <button type="button" class="preset-card" data-btype="pagina_centrada">
+            <strong>Página centrada</strong><span>Sin cabecera ni folio</span>
+          </button>
+          <button type="button" class="preset-card" data-btype="email">
+            <strong>Email / Pantalla</strong><span>De / Asunto</span>
+          </button>
+          <button type="button" class="preset-card" data-btype="diario">
+            <strong>Diario personal</strong><span>Cursiva + barra</span>
+          </button>
         </div>
       </div>
 
@@ -1173,8 +1314,16 @@
     </div>
 
     <form id="chat-form" class="chat-form">
-      <textarea id="chat-input" rows="2" placeholder="Ej. Pon la nota del capítulo 2 como un post-it..." required></textarea>
-      <button type="submit" id="btn-chat-send" class="btn btn-vermilion btn-full btn-sm">Enviar al asistente</button>
+      <div class="chat-composer">
+        <textarea id="chat-input" rows="3" placeholder="Pide un ajuste de estilo, un post-it, una carta o una ilustración…" required></textarea>
+        <div class="chat-form-foot">
+          <span class="mono-meta">Enter enviar · Shift+Enter salto</span>
+          <button type="submit" id="btn-chat-send" class="btn btn-vermilion btn-sm chat-send-pill" title="Enviar mensaje">
+            <span>Enviar</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+          </button>
+        </div>
+      </div>
     </form>
   </aside>
 
