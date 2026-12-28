@@ -244,3 +244,122 @@
     }
   }
 ]
+
+// ---- Componentes editoriales modernos (aptos para impresión B/N y color) ----
+
+// Bocadillo de mensaje de chat / WhatsApp / SMS
+#let bocadillo(emisor: none, hora: none, lado: "izq", body) = {
+  let is-right = lado == "der"
+  let bg = if is-right { luma(232) } else { luma(245) }
+  let stroke-col = if is-right { luma(165) } else { luma(195) }
+  block(width: 100%, above: 0.45em, below: 0.45em, breakable: false)[
+    #align(if is-right { right } else { left })[
+      #box(
+        width: 78%,
+        fill: bg,
+        stroke: 0.5pt + stroke-col,
+        radius: (
+          top-left: 8pt,
+          top-right: 8pt,
+          bottom-left: if is-right { 8pt } else { 2pt },
+          bottom-right: if is-right { 2pt } else { 8pt },
+        ),
+        inset: (x: 10pt, y: 7pt),
+      )[
+        #set par(justify: false, first-line-indent: 0pt, leading: 0.55em)
+        #if emisor != none [
+          #text(size: 8.5pt, weight: "semibold", fill: luma(55))[#emisor]
+          #v(0.2em)
+        ]
+        #text(size: 9.5pt)[#body]
+        #if hora != none [
+          #v(0.2em)
+          #align(right)[#text(size: 7.5pt, fill: luma(110))[#hora]]
+        ]
+      ]
+    ]
+  ]
+}
+
+// Nota adhesiva / Post-it
+#let postit(titulo: none, body) = {
+  block(width: 100%, above: 0.9em, below: 0.9em, breakable: false)[
+    #align(center)[
+      #box(
+        width: 74%,
+        fill: rgb("#FDF8E1"),
+        stroke: (top: 3pt + luma(150), rest: 0.5pt + luma(190)),
+        inset: (x: 14pt, y: 11pt),
+      )[
+        #set par(justify: false, first-line-indent: 0pt, leading: 0.6em)
+        #if titulo != none [
+          #text(size: 9pt, weight: "semibold", tracking: 0.04em)[#titulo]
+          #v(0.35em)
+        ]
+        #text(size: 9.8pt, style: "italic")[#body]
+      ]
+    ]
+  ]
+}
+
+// Carta o nota epistolar
+#let carta(fecha: none, firma: none, body) = {
+  block(
+    width: 100%,
+    above: 1em,
+    below: 1em,
+    inset: (left: 14pt, right: 10pt, top: 8pt, bottom: 8pt),
+    stroke: (left: 1.5pt + luma(150)),
+    fill: luma(248),
+  )[
+    #set par(justify: true, first-line-indent: 0pt, leading: 0.65em)
+    #if fecha != none [
+      #align(right)[#text(size: 8.5pt, style: "italic", fill: luma(85))[#fecha]]
+      #v(0.4em)
+    ]
+    #text(size: 9.8pt, style: "italic")[#body]
+    #if firma != none [
+      #v(0.5em)
+      #align(right)[#text(size: 9.5pt, weight: "semibold", style: "italic")[#firma]]
+    ]
+  ]
+}
+
+// Recorte de prensa, diario o informe
+#let recorte(titulo: none, fuente: none, body) = {
+  block(
+    width: 100%,
+    above: 1em,
+    below: 1em,
+    fill: luma(244),
+    stroke: 0.7pt + luma(140),
+    inset: (x: 12pt, y: 10pt),
+  )[
+    #set par(justify: true, first-line-indent: 0pt, leading: 0.58em)
+    #if titulo != none [
+      #align(center)[#text(size: 10pt, weight: "bold", tracking: 0.05em)[#titulo]]
+      #v(0.25em)
+      #line(length: 100%, stroke: 0.4pt + luma(170))
+      #v(0.35em)
+    ]
+    #text(size: 9.2pt)[#body]
+    #if fuente != none [
+      #v(0.35em)
+      #align(right)[#text(size: 8pt, style: "italic", fill: luma(95))[— #fuente]]
+    ]
+  ]
+}
+
+// Cita destacada
+#let cita(autor: none, body) = {
+  block(width: 100%, above: 0.9em, below: 0.9em, inset: (x: 18pt, y: 4pt))[
+    #set par(justify: false, first-line-indent: 0pt, leading: 0.65em)
+    #align(center)[
+      #text(size: 10.5pt, style: "italic", fill: luma(55))[«#body»]
+      #if autor != none [
+        #v(0.3em)
+        #text(size: 8.5pt, fill: luma(100))[— #autor]
+      ]
+    ]
+  ]
+}
