@@ -852,6 +852,13 @@ fn undo_chat_maquetacion_cmd(app: AppHandle, slug: String) -> Result<Value, Stri
 }
 
 #[tauri::command]
+fn toggle_fullscreen_cmd(window: tauri::Window) -> Result<bool, String> {
+    let is_fs = window.is_fullscreen().unwrap_or(false);
+    window.set_fullscreen(!is_fs).map_err(|e| e.to_string())?;
+    Ok(!is_fs)
+}
+
+#[tauri::command]
 fn send_error_report_cmd(app: AppHandle, action: String, error: String) -> Result<Value, String> {
     let p = paths::get_paths(&app);
     paths::append_app_log(&p, "REPORT", &action, &error);
@@ -954,6 +961,7 @@ pub fn run() {
             tighten_chapter_cmd,
             update_image_in_typ_cmd,
             remove_line_from_typ_cmd,
+            toggle_fullscreen_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Maquetia");

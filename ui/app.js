@@ -342,7 +342,7 @@
   async function loadFicha() {
     const { ficha } = await api(`/api/libros/${state.slug}/ficha`);
     state.ficha = ficha;
-    $("ficha-heading").textContent = ficha.titulo || state.slug;
+    if ($("ficha-heading")) $("ficha-heading").textContent = ficha.titulo || state.slug;
     $("f-titulo").value = ficha.titulo || "";
     $("f-subtitulo").value = ficha.subtitulo || "";
     $("f-autor").value = ficha.autor || "Sandra Rein";
@@ -804,7 +804,7 @@
   ["f-titulo", "f-subtitulo", "f-autor", "f-idioma", "f-editorial", "f-isbn-papel", "f-isbn-ebook", "f-fecha", "f-paginas", "f-ancho", "f-alto", "f-sangrado", "f-m-int", "f-m-ext", "f-m-sup", "f-m-inf", "f-dedicatoria", "f-epigrafe", "f-agradecimientos", "f-biografia"].forEach((id) => {
     const el = $(id);
     if (el) el.addEventListener("input", () => {
-      if (id === "f-titulo") $("ficha-heading").textContent = el.value || state.slug;
+      if (id === "f-titulo" && $("ficha-heading")) $("ficha-heading").textContent = el.value || state.slug;
       if (id === "f-paginas" || id === "f-m-int") updateKdpGutterHint();
       setFichaDirty(true);
     });
@@ -3587,6 +3587,16 @@
     openErrorReportModal("diagnostico_manual", logText);
   });
 
+  async function toggleFullscreen() {
+    if (isTauri()) {
+      try { await tauriInvoke("toggle_fullscreen_cmd"); } catch {}
+      return;
+    }
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+    else document.exitFullscreen?.().catch(() => {});
+  }
+  $("btn-fullscreen-app")?.addEventListener("click", toggleFullscreen);
+
   $("btn-quit-app").addEventListener("click", async () => {
     if (isTauri() && window.__TAURI__.process) {
       await window.__TAURI__.process.exit(0);
@@ -3595,8 +3605,13 @@
     window.close();
   });
 
-  // Atajos de teclado nativos de escritorio (Esc, Ctrl+S, Ctrl+G, Ctrl+N, Ctrl++ / Ctrl+-)
+  // Atajos de teclado nativos de escritorio (F11, Esc, Ctrl+S, Ctrl+G, Ctrl+N, Ctrl++ / Ctrl+-)
   document.addEventListener("keydown", (e) => {
+    if (e.key === "F11") {
+      e.preventDefault();
+      toggleFullscreen();
+      return;
+    }
     if (e.key === "Escape") {
       const openModal = ["modal-confirm", "modal-insert-block", "modal-insert-image", "modal-new-book", "modal-files", "modal-error-report", "modal-update"]
         .map((id) => $(id))
