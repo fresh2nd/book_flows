@@ -4,7 +4,8 @@
   "private": true,
   "description": "Maquetia — Tu taller de libros (PDF KDP/imprenta y EPUB)",
   "scripts": {
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "logs": "python3 cloudflare-worker/ver_logs.py"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.5.0"
